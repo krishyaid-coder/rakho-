@@ -235,6 +235,12 @@ Empty stored + empty refused means it actually forgot, including the vectors.
 
 This is a **local docs page**, not a runtime API. Sluice sits on the **tool wire**. Rakho is the **notebook**. They are not the same SQLite. The page exists to say skip when skip is honest.
 
+Silent walkthrough. Click the still to play.
+
+<p align="center">
+  <a href="docs/assets/fit-guide.mp4"><img src="docs/assets/fit-guide-poster.png" alt="Fit guide: Sluice, Rakho, both, or neither. Skip is first-class." width="720"></a>
+</p>
+
 Open [docs/fit.html](docs/fit.html) from a local server (`cd docs && python3 -m http.server 8765`). It is a static file you can read. Paste a public GitHub link, what the agent does, and worries that are not in the README. No key: local detectors over README, manifests, and what you type. A skip off a thin README is not proof the hop does not exist. Skip is first-class. PayPal is one example, not the only path.
 
 If you want the fit prompt with a model, keep the key in the shell. The prompt is [docs/fit-prompt.md](docs/fit-prompt.md).
