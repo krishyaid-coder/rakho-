@@ -231,6 +231,18 @@ rakho --db memory.db dekho --actor krishy
 
 Empty stored + empty refused means it actually forgot, including the vectors.
 
+## Does this fit your agent?
+
+Sluice sits on the **tool wire**. Rakho is the **notebook**. They are not the same SQLite.
+
+Open [docs/fit.html](docs/fit.html). Paste a public GitHub (or app) link, what the agent does, and worries that are not in the README. With no key, the page uses local detectors. Optional: your LLM key (browser talks to **your** provider; we have no server). The prompt is [docs/fit-prompt.md](docs/fit-prompt.md). Skip is first-class. PayPal is one example, not the only path.
+
+```bash
+# if the browser cannot reach the provider (CORS):
+export OPENAI_API_KEY=sk-...
+python3 scripts/fit_byok.py --idea "your agent" --concerns "GDPR forget" --source-file README.md
+```
+
 ## Demo agent: PayPal invoices
 
 Silent 42s walkthrough of the run below — poison, origin block, Hindi keep / English `nikaalo`, `dekho`, 256d embeddings, `bhoolo`. Click the still to play.

@@ -1,0 +1,1043 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Does Sluice or Rakho fit this work?</title>
+  <style>
+    :root {
+      --bg: #0c0b0a;
+      --paper: #161410;
+      --ink: #f4f0e6;
+      --dim: #9a9388;
+      --mute: #6a645c;
+      --line: #2e2a24;
+      --saffron: #e0863c;
+      --ok: #7fb077;
+      --skip: #c45c52;
+      --maybe: #c9a45c;
+      --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+      --sans: ui-sans-serif, "Segoe UI", system-ui, sans-serif;
+      --mono: ui-monospace, "SFMono-Regular", "Cascadia Code", Menlo, monospace;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      background-color: var(--bg);
+      background-image:
+        repeating-linear-gradient(-18deg, transparent, transparent 13px, rgba(224,134,60,0.035) 13px, rgba(224,134,60,0.035) 14px);
+      color: var(--ink);
+      font: 15px/1.55 var(--sans);
+    }
+    body::before {
+      content: "";
+      position: fixed; top: 0; left: 0; bottom: 0; width: 3px;
+      background: var(--saffron);
+      z-index: 20;
+    }
+    a { color: var(--saffron); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code { font-family: var(--mono); font-size: 0.86em; }
+    .kicker {
+      display: block;
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--mute);
+      margin-bottom: 8px;
+    }
+    .wrap { max-width: 1120px; margin: 0 auto; padding: 22px 20px 72px; }
+    header.top {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      margin-bottom: 18px;
+    }
+    header.top img { height: 26px; width: auto; }
+    .chip {
+      font: 10px/1 var(--mono);
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--saffron);
+      border: 1px solid rgba(224,134,60,0.45);
+      padding: 6px 9px;
+    }
+    .question {
+      font-family: var(--serif);
+      font-size: clamp(1.55rem, 6vw, 2.6rem);
+      font-weight: 500;
+      letter-spacing: -0.03em;
+      line-height: 1.12;
+      margin: 0 0 10px;
+      max-width: 12em;
+      overflow-wrap: break-word;
+    }
+    .question em { font-style: italic; color: var(--saffron); }
+    .lede { color: var(--dim); margin: 0 0 26px; max-width: 36rem; }
+    .stage {
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+    .result { order: -1; }
+    @media (min-width: 880px) {
+      .stage {
+        display: grid;
+        grid-template-columns: minmax(280px, 0.92fr) minmax(320px, 1.08fr);
+        gap: 40px;
+        align-items: start;
+      }
+      .result { order: 0; }
+    }
+    .intake {
+      background: var(--paper);
+      border: 1px solid var(--line);
+      padding: 8px 20px 20px 22px;
+      box-shadow: inset 3px 0 0 var(--saffron);
+    }
+    label.field {
+      display: block;
+      font-family: var(--mono);
+      font-size: 10px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--mute);
+      margin: 16px 0 4px;
+    }
+    input[type="url"], input[type="text"], input[type="password"], textarea, select {
+      width: 100%; background: transparent; border: 0; border-bottom: 1px solid var(--line);
+      border-radius: 0; color: var(--ink); padding: 8px 0 9px; font: inherit;
+      transition: border-color 0.25s ease, padding-left 0.25s ease;
+    }
+    input:focus, textarea:focus, select:focus {
+      outline: none; border-bottom-color: var(--saffron); padding-left: 4px;
+    }
+    textarea { min-height: 64px; resize: vertical; }
+    textarea.tall { min-height: 92px; }
+    select { cursor: pointer; }
+    .row { display: flex; gap: 14px; flex-wrap: wrap; align-items: center; margin-top: 18px; }
+    button.go {
+      position: relative;
+      isolation: isolate;
+      background: var(--saffron);
+      color: #1a120c;
+      border: 1px solid var(--saffron);
+      border-radius: 0;
+      padding: 11px 18px;
+      font: 650 13px/1 var(--sans);
+      letter-spacing: 0.02em;
+      cursor: pointer;
+      transition: color 0.2s ease, transform 0.2s ease, background 0.2s ease;
+    }
+    button.go:hover { transform: translateY(-1px); filter: brightness(1.05); }
+    button.go:disabled { opacity: 0.4; cursor: wait; transform: none; filter: none; }
+    button.ghost {
+      background: none; color: var(--dim); border: 0; border-bottom: 1px solid var(--line);
+      padding: 6px 0; font: inherit; cursor: pointer; border-radius: 0;
+      transition: color 0.15s ease, border-color 0.15s ease;
+    }
+    button.ghost:hover { color: var(--ink); border-bottom-color: var(--saffron); }
+    .status {
+      color: var(--saffron); font-size: 0.84rem; min-height: 1.4em; margin: 12px 0 0;
+    }
+    .status.busy::after {
+      content: " ▍";
+      animation: caret 0.9s steps(1) infinite;
+    }
+    @keyframes caret { 50% { opacity: 0; } }
+    .byok { margin-top: 6px; padding-top: 2px; }
+    .byok p { color: var(--dim); font-size: 0.85rem; margin: 0 0 8px; }
+    .byok-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; }
+    @media (max-width: 520px) { .byok-grid { grid-template-columns: 1fr; } }
+    details { margin-top: 10px; color: var(--dim); font-size: 0.82rem; }
+    details summary { cursor: pointer; color: var(--mute); list-style: none; }
+    details summary::-webkit-details-marker { display: none; }
+    details summary::before { content: "▸ "; color: var(--saffron); }
+    details[open] summary::before { content: "▾ "; }
+    details pre {
+      white-space: pre-wrap; font: 12px/1.45 var(--mono); background: #100f0d;
+      padding: 12px; max-height: 200px; overflow: auto; border-left: 2px solid var(--saffron);
+    }
+    label.q { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0; color: var(--dim); cursor: pointer; font-size: 0.85rem; }
+
+    .board {
+      position: relative;
+    }
+    .ticket {
+      position: relative;
+      background: var(--paper);
+      border: 1px solid var(--line);
+      padding: 14px 16px 16px;
+      transition: border-color 0.45s ease, opacity 0.45s ease, transform 0.4s ease;
+    }
+    .ticket.in { max-width: 220px; margin: 0 auto; text-align: center; }
+    .ticket.in b { font-weight: 500; }
+    .ticket.agent {
+      border-color: var(--saffron);
+      text-align: center;
+      padding: 18px 20px 20px;
+      animation: idle-glow 3.6s ease-in-out infinite;
+    }
+    .ticket.agent strong {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 3;
+      overflow: hidden;
+      font-family: var(--serif);
+      font-size: clamp(1.25rem, 4.2vw, 1.85rem);
+      font-weight: 600;
+      letter-spacing: -0.03em;
+      line-height: 1.15;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+    @keyframes idle-glow {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(224,134,60,0); }
+      50% { box-shadow: 0 0 0 6px rgba(224,134,60,0.08); }
+    }
+    .stem {
+      width: 1px; height: 28px; margin: 0 auto;
+      background: var(--line);
+      transform-origin: top;
+    }
+    .y {
+      position: relative;
+      height: 28px;
+    }
+    .y::before {
+      content: "";
+      position: absolute;
+      left: 50%; top: 0; width: 1px; height: 12px;
+      background: var(--line);
+    }
+    .y::after {
+      content: "";
+      position: absolute;
+      top: 12px; left: 25%; right: 25%; height: 1px;
+      background: var(--line);
+    }
+    .fork {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
+    .ticket.gate {
+      min-height: 108px;
+    }
+    .ticket.gate::before {
+      content: "";
+      position: absolute;
+      top: -16px; left: 50%; width: 1px; height: 16px;
+      background: var(--line);
+    }
+    .stamp {
+      position: absolute;
+      top: 10px; right: 10px;
+      font: 700 10px/1 var(--mono);
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      border: 1.5px solid currentColor;
+      padding: 5px 6px;
+      transform: rotate(9deg);
+      color: var(--mute);
+      pointer-events: none;
+    }
+    .ticket.fit { border-color: var(--ok); }
+    .ticket.maybe { border-color: var(--maybe); }
+    .ticket.skip { border-color: var(--line); opacity: 0.78; }
+    .ticket.fit .stamp { color: var(--ok); }
+    .ticket.maybe .stamp { color: var(--maybe); }
+    .ticket.skip .stamp { color: var(--skip); }
+    .ticket.fit h3 { color: var(--ok); }
+    .ticket.maybe h3 { color: var(--maybe); }
+    .ticket h3 { margin: 0 0 6px; font-size: 1rem; font-weight: 600; padding-right: 48px; }
+    .ticket p { margin: 0; color: var(--dim); font-size: 0.86rem; }
+    .board.set .stem { animation: drop 0.45s ease both; }
+    .board.set .y::before { animation: drop 0.4s 0.12s ease both; }
+    .board.set .y::after { animation: draw-x 0.45s 0.22s ease both; }
+    .board.set .ticket.gate::before { animation: drop 0.35s 0.32s ease both; }
+    .board.set .ticket.gate { animation: rise 0.5s 0.36s ease both; }
+    .board.set .stamp { animation: stamp-in 0.5s 0.4s cubic-bezier(.2,1.6,.3,1) both; }
+    .board.set .ticket.agent { animation: none; box-shadow: 0 0 0 1px rgba(224,134,60,0.35); }
+    @keyframes drop {
+      from { transform: scaleY(0); }
+      to { transform: scaleY(1); }
+    }
+    @keyframes draw-x {
+      from { transform: scaleX(0); }
+      to { transform: scaleX(1); }
+    }
+    .y::after { transform-origin: center; }
+    @keyframes stamp-in {
+      from { transform: rotate(-18deg) scale(1.35); opacity: 0; }
+      to { transform: rotate(9deg) scale(1); opacity: 1; }
+    }
+    @keyframes rise {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: none; }
+    }
+    @media (max-width: 420px) {
+      .fork { grid-template-columns: 1fr; gap: 18px; }
+      .y, .ticket.gate::before { display: none; }
+      .stem { height: 18px; }
+    }
+
+    .stats { display: flex; gap: 28px; margin: 0 0 18px; }
+    .stat { border: 0; background: none; padding: 0; }
+    .stat b {
+      display: block;
+      font-family: var(--serif);
+      font-size: 1.7rem;
+      font-weight: 600;
+      letter-spacing: -0.03em;
+      text-transform: lowercase;
+    }
+    .stat.fit b { color: var(--ok); }
+    .stat.skip b { color: var(--skip); }
+    .stat.maybe b { color: var(--maybe); }
+    .stat small { color: var(--mute); font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; font-family: var(--mono); }
+    #opening.box {
+      background: none; border: 0; padding: 0 0 18px; max-width: 42rem;
+      color: var(--ink); font-size: 1.05rem; font-family: var(--serif);
+    }
+    #report { display: none; margin-top: 8px; }
+    #report.show {
+      display: block;
+      margin-top: 22px;
+      padding-top: 18px;
+      border-top: 1px solid var(--line);
+    }
+    #report.show .source,
+    #report.show .stats,
+    #report.show #opening,
+    #report.show .lane,
+    #report.show .concern,
+    #report.show h2,
+    #report.show .lede {
+      animation: rise 0.5s ease both;
+    }
+    #report.show .stats { animation-delay: 0.05s; }
+    #report.show #opening { animation-delay: 0.1s; }
+    #report.show .lane:nth-child(1) { animation-delay: 0.16s; }
+    #report.show .lane:nth-child(2) { animation-delay: 0.22s; }
+    #sides { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 8px; }
+    @media (max-width: 640px) { #sides { grid-template-columns: 1fr; } }
+    .lane { padding-top: 4px; }
+    .lane.fit { box-shadow: inset 3px 0 0 var(--ok); padding-left: 12px; }
+    .lane.maybe { box-shadow: inset 3px 0 0 var(--maybe); padding-left: 12px; }
+    .lane.skip { box-shadow: inset 3px 0 0 var(--skip); padding-left: 12px; }
+    .lane h2 { font-size: 0.95rem; margin: 0 0 8px; }
+    .lane p { color: var(--dim); margin: 0 0 10px; }
+    .quote {
+      border-left: 2px solid var(--saffron); padding: 2px 0 2px 12px;
+      color: var(--dim); font-size: 0.88rem; margin: 10px 0;
+    }
+    .concern { border-top: 1px solid var(--line); padding: 14px 0; margin: 0; background: none; }
+    .concern h3 { margin: 0; font-size: 0.92rem; font-weight: 600; }
+    .concern p { margin: 6px 0 0; color: var(--dim); }
+    .source { color: var(--mute); font-size: 0.78rem; margin: 0 0 16px; font-family: var(--mono); }
+    h2 { font-size: 0.95rem; font-weight: 600; margin: 28px 0 8px; letter-spacing: -0.02em; }
+    footer {
+      margin-top: 48px; padding-top: 18px; border-top: 1px solid var(--line);
+      color: var(--mute); font-size: 0.8rem; max-width: 52rem;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+      button.go:hover { transform: none; }
+      .ticket.agent { animation: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header class="top">
+      <img src="assets/wordmark-dark.svg" alt="rakho" />
+      <span class="chip">runs locally</span>
+    </header>
+
+    <h1 class="question">Does this fit <em>this</em> work?</h1>
+    <p class="lede">
+      Drop a public GitHub URL. I will say Sluice, Rakho, both, or neither.
+      No key uses local detectors. Your key uses our prompt. Skip is allowed.
+    </p>
+
+    <div class="stage">
+      <aside class="intake">
+        <label class="field" for="url">Repo or app URL</label>
+        <input id="url" type="url" placeholder="https://github.com/you/your-agent" />
+
+        <label class="field" for="idea">What it does</label>
+        <textarea id="idea" class="tall" placeholder="What it reads, which tools it calls, whose notes persist, what forget means."></textarea>
+
+        <label class="field" for="concerns">Worries the README does not cover</label>
+        <textarea id="concerns" placeholder="Already on Mem0. GDPR delete is a promise. Not sure MCP is in scope."></textarea>
+
+        <label class="field" for="paste">Paste if the link will not load</label>
+        <textarea id="paste" placeholder="README or a product page."></textarea>
+
+        <details class="byok">
+          <summary>Optional: your LLM key</summary>
+          <p>
+            Sent only to the provider you pick. No Rakho server. Prefer a throwaway key.
+            If the browser is blocked (CORS), run <code>python3 scripts/fit_byok.py</code>.
+          </p>
+          <div class="byok-grid">
+            <div>
+              <label class="field" for="provider">Provider</label>
+              <select id="provider">
+                <option value="openai">OpenAI</option>
+                <option value="openrouter">OpenRouter</option>
+                <option value="groq">Groq</option>
+                <option value="custom">Compatible base URL</option>
+              </select>
+            </div>
+            <div>
+              <label class="field" for="model">Model</label>
+              <input id="model" type="text" placeholder="gpt-4o-mini" />
+            </div>
+            <div>
+              <label class="field" for="apikey">API key</label>
+              <input id="apikey" type="password" autocomplete="off" placeholder="stays on this machine" />
+            </div>
+            <div>
+              <label class="field" for="base">API base</label>
+              <input id="base" type="url" placeholder="https://openrouter.ai/api/v1/chat/completions" />
+            </div>
+          </div>
+          <label class="q"><input type="checkbox" id="remember-key" /> <span>Remember key on this device. Off by default.</span></label>
+          <details>
+            <summary>Fit prompt v1</summary>
+            <p><a href="fit-prompt.md">docs/fit-prompt.md</a></p>
+            <pre id="prompt-view">Loading prompt…</pre>
+          </details>
+        </details>
+
+        <div class="row">
+          <button class="go" id="go" type="button">Read and report</button>
+          <button class="ghost" id="ex-paypal" type="button">PayPal-style</button>
+          <button class="ghost" id="ex-faq" type="button">FAQ bot</button>
+        </div>
+        <p class="status" id="status"></p>
+      </aside>
+
+      <div class="result">
+      <div class="board" id="board" aria-label="Where Sluice and Rakho would sit">
+        <div class="ticket in">
+          <span class="kicker">untrusted input</span>
+          <b>file, web, invoice</b>
+        </div>
+        <div class="stem" aria-hidden="true"></div>
+        <div class="ticket agent">
+          <span class="kicker">the agent</span>
+          <strong id="agent-label">your agent</strong>
+        </div>
+        <div class="y" aria-hidden="true"></div>
+        <div class="fork">
+          <article id="box-sluice" class="ticket gate skip">
+            <span class="stamp" id="sluice-stamp">skip</span>
+            <span class="kicker">tool wire</span>
+            <h3 id="sluice-h">Sluice</h3>
+            <p id="sluice-b">skip until a later tool call exists</p>
+          </article>
+          <article id="box-rakho" class="ticket gate skip">
+            <span class="stamp" id="rakho-stamp">skip</span>
+            <span class="kicker">notebook</span>
+            <h3 id="rakho-h">Rakho</h3>
+            <p id="rakho-b">skip until someone must be remembered</p>
+          </article>
+        </div>
+      </div>
+
+    <div id="report">
+      <p class="source" id="source-line"></p>
+      <div class="stats">
+        <div class="stat" id="s-sluice"><b>skip</b><small>Sluice</small></div>
+        <div class="stat" id="s-rakho"><b>skip</b><small>Rakho</small></div>
+      </div>
+      <div class="box" id="opening"></div>
+      <div id="sides"></div>
+      <div id="concern-out"></div>
+      <h2>What I did not see</h2>
+      <p class="lede" id="gaps"></p>
+      <h2>One next check</h2>
+      <p class="lede" id="next"></p>
+    </div>
+      </div>
+    </div>
+
+    <footer>
+      Sluice is a local MCP / tool-wire gate with session taint:
+      <a href="https://github.com/krishyaid-coder/sluice">krishyaid-coder/sluice</a>.
+      Rakho is an inspect-then-keep notebook. Neither is IAM. Neither is an LLM judge.
+      Public GitHub is read through the GitHub API from your browser. Private apps need a paste.
+      Optional model: your key, our prompt (<a href="fit-prompt.md">fit-prompt.md</a>). CLI: <code>python3 scripts/fit_byok.py</code>.
+    </footer>
+  </div>
+  <script>
+    const RULES = [
+      { re: /\bmcp\b|model context protocol/i, side: "sluice", w: 3, label: "MCP",
+        help: "Sluice is built to sit on the MCP wire: client to gate to tool server." },
+      { re: /stdio.*mcp|mcp server|fastmcp/i, side: "sluice", w: 3, label: "MCP server",
+        help: "A process already speaking MCP is exactly where a Sluice stdio or HTTP gate plugs in." },
+      { re: /send_email|sendgrid|resend|nodemailer|smtp/i, side: "sluice", w: 3, label: "outbound email",
+        help: "Email is a second hop. A secret that arrived in a file or ticket must not leave through mail." },
+      { re: /paypal|stripe|create_invoice|payout|checkout.session|braintree/i, side: "sluice", w: 3, label: "money path",
+        help: "Payment tools are the case Sluice was aimed at: untrusted content must not pick the payee." },
+      { re: /slack.*(post|chat\.post)|discord.*(send|webhook)|twilio/i, side: "sluice", w: 2, label: "outbound message",
+        help: "Posting to Slack or similar is a later tool call. Taint belongs on that hop." },
+      { re: /octokit|github api|create.?pull|git commit/i, side: "sluice", w: 2, label: "write to GitHub",
+        help: "Writes to GitHub from an agent are a hop. Sluice can block a token that already entered the session." },
+      { re: /langchain|langgraph|openai tools|function calling|tool[_ -]?call/i, side: "sluice", w: 2, label: "tool-calling agent",
+        help: "If the model picks tools, you have a wire. Sluice is the gate on that wire, not a prompt filter." },
+      { re: /prompt injection|tool poisoning|ignore previous/i, side: "sluice", w: 3, label: "injection / poison",
+        help: "Sluice detectors run on tool responses. Rakho's keep-gate also refuses injection-shaped notes. Those are different moments." },
+      { re: /\bsecret|\bapi[_-]?key|sk-|password|taint|pii\b/i, side: "sluice", w: 2, label: "secrets or PII on the wire",
+        help: "Sluice remembers sensitive values for the rest of the session and blocks reuse in another tool." },
+      { re: /mem0|zep\b|lettra|memgpt|vector store|chroma|pinecone|weaviate|agent memory|long[- ]term memory/i, side: "rakho", w: 3, label: "memory layer",
+        help: "You already care about recall. Rakho's job is inspect-before-keep, actor isolation, and forget that deletes vectors, which most memory stores do not prove." },
+      { re: /remember (the )?user|across (chats|sessions)|conversation history|per[- ]customer|per[- ]user memory|\bremember what\b|should remember/i, side: "rakho", w: 3, label: "cross-session memory",
+        help: "Sluice's taint store dies with the session. A diary that must survive until next week is Rakho." },
+      { re: /gdpr|ccpa|right to be forgotten|forget me|delete account|erase (my )?data/i, side: "rakho", w: 3, label: "forget / delete",
+        help: "Rakho bhoolo deletes the row, FTS index, and embedding. Sluice audit logs are a different file. Clearing one does not clear the other." },
+      { re: /multi[- ]tenant|actor_id|user_id|org_id|isolation|another (customer|user|tenant)/i, side: "rakho", w: 3, label: "more than one person",
+        help: "Shared indexes leak. Rakho requires actor_id on every write so Krishy's notes never recall for Priya." },
+      { re: /rag\b|retriev|embedd/i, side: "rakho", w: 1, label: "retrieval / embeddings",
+        help: "Retrieval is not the same as a gated notebook. If the corpus is a public FAQ, you may not need Rakho. If it is a person's notes, you do." },
+      { re: /faq|knowledge base|help center|docs site/i, side: "skip", w: 2, label: "static knowledge",
+        help: "A fixed FAQ is not a diary and usually has no second hop. Both libraries can be skip." },
+      { re: /summarize|one[- ]shot|this chat only/i, side: "skip", w: 1, label: "one-shot turn",
+        help: "A single summarize-and-stop turn has no notebook and often no later tool call." }
+    ];
+
+    const CONCERN_HANDLERS = [
+      { re: /mem0|zep|pinecone|chroma|weaviate|our own (memory|vector)/i, fn: (q, ctx) =>
+          ctx.rakho === "skip"
+            ? `You mentioned "${clip(q)}". If that store is a public corpus, Rakho does not replace it. If it is people-notes, ask whether it inspects before write, isolates actors, and deletes embeddings on forget. If any of those is missing, Rakho is a library beside it, not a rip-and-replace by default.`
+            : `You mentioned "${clip(q)}". Rakho is not a hosted vector DB. It is SQLite plus a keep-gate plus actor_id. Keep the existing index for documents if you want. Use Rakho for the agent's diary of people, refusals, and forget receipts.` },
+      { re: /gdpr|privacy|forget|delet|retention|compliance/i, fn: (q, ctx) =>
+          `On "${clip(q)}": Rakho can prove a person's notes and vectors are gone (dekho after bhoolo). Sluice keeps an audit of allow/block and session fingerprints in a different SQLite. A customer "forget me" has to name both stores if you run both. If you only have a search index today, that is the gap Rakho is for.` },
+      { re: /latency|slow|performance|hot path|payment path/i, fn: () =>
+          `On latency: Sluice is a local process on the wire (detectors, not an LLM judge). Rakho is in-process SQLite plus hashing or Jina. Neither is a round trip to a hosted policy API. If the payment path cannot take another local scan, Sluice still belongs only on that hop, not on every chat token.` },
+      { re: /mcp|not (on )?mcp|we don't use mcp|no mcp/i, fn: (q, ctx) =>
+          ctx.sluice !== "skip"
+            ? `You are unsure about MCP ("${clip(q)}"). Sluice's unique job still exists on HTTP tools: a value from read_file must not appear in create_invoice. You would wrap those calls, not stand up MCP. If there is truly no tool hop, Sluice is skip.`
+            : `You flagged MCP ("${clip(q)}"). Sluice ships as an MCP gate. Without any tool hop, do not install it "in case".` },
+      { re: /iam|auth|already (have )?login|oauth|permissions/i, fn: () =>
+          `Auth and IAM are not this. Sluice does not decide who you are. Rakho does not replace logins. They ask what content may leave a tool, and what a given actor may remember.` },
+      { re: /cost|pricing|hosted|saas|vendor lock/i, fn: () =>
+          `Both are libraries / a local process you run. No hosted control plane. Cost is your SQLite, optional Jina embeddings, and the time to wrap keep() or the MCP config. Lock-in is a file on disk you can delete.` },
+      { re: /tenant|other user|leak|cross[- ]user|isolation/i, fn: () =>
+          `On isolation: Rakho will not recall across actor_id. Sluice taint is per session, not per customer notebook. If two tenants share one agent process, actor_id on every keep/recall is the control. A people-graph across actors is intentionally not a feature.` },
+      { re: /replace sluice|already scan|dlp|secret scanner/i, fn: () =>
+          `A per-message secret scanner is not Sluice. Sluice's second question is whether this exact value already entered the session and is now leaving through another tool. If you only scan envelopes one at a time, you still do not have origin taint.` },
+      { re: /llm|gpt|judge|prompt (filter|guard)/i, fn: () =>
+          `Neither product is an LLM judge. Sluice detectors are deterministic. Rakho's default gate is pattern-based (secrets, PII, injection-shaped lines). If your concern is "the model might be wrong," that is a different layer.` },
+      { re: /prompt inject|injection in the question/i, fn: (q, ctx) =>
+          ctx.sluice === "skip"
+            ? `On "${clip(q)}": if questions never trigger a tool, Sluice has no hop to sit on. A prompt filter or Rakho's keep-gate (if you stored the question) is the relevant layer, not a taint store.`
+            : `On "${clip(q)}": Sluice scans tool responses for injection and poisoning. That is the hop after a read, not the chat box by itself.` },
+      { re: /replace memory|already replace memory/i, fn: () =>
+          `No. Blocking the money or mail call does not write a recallable note. If someone must later nikaalo that it was blocked, you still keep a masked outcome in Rakho. Sluice audit is not a diary.` },
+      { re: /store raw|payee email|raw email|cannot store/i, fn: () =>
+          `Do not keep the live payee. Rakho's keep-gate redacts or skips PII. Sluice origin tagging uses a fingerprint on the wire, not the notebook string. Those two stores must not be treated as the same email field.` },
+    ];
+
+    function clip(s, n) {
+      const t = s.replace(/\s+/g, " ").trim();
+      return t.length > (n || 90) ? t.slice(0, (n || 89)) + "…" : t;
+    }
+
+    function parseGithub(url) {
+      try {
+        const u = new URL(url);
+        if (!/github\.com$/.test(u.hostname)) return null;
+        const parts = u.pathname.split("/").filter(Boolean);
+        if (parts.length < 2) return null;
+        return { owner: parts[0], repo: parts[1].replace(/\.git$/, "") };
+      } catch { return null; }
+    }
+
+    async function loadSource(url, paste) {
+      const bits = [];
+      const meta = { from: [], title: "", error: "" };
+      if (paste && paste.trim()) {
+        bits.push(paste.trim());
+        meta.from.push("pasted text");
+      }
+      if (!url || !url.trim()) return { text: bits.join("\n\n"), meta };
+
+      const gh = parseGithub(url.trim());
+      if (gh) {
+        try {
+          const repoRes = await fetch("https://api.github.com/repos/" + gh.owner + "/" + gh.repo);
+          if (!repoRes.ok) throw new Error("GitHub repo HTTP " + repoRes.status);
+          const repo = await repoRes.json();
+          meta.title = repo.full_name + (repo.description ? ": " + repo.description : "");
+          meta.from.push("GitHub " + repo.full_name);
+          bits.push([repo.full_name, repo.description || "", (repo.topics || []).join(" "), repo.language || ""].join("\n"));
+          const rawAccept = { headers: { Accept: "application/vnd.github.raw" } };
+          const rd = await fetch("https://api.github.com/repos/" + gh.owner + "/" + gh.repo + "/readme", rawAccept);
+          if (rd.ok) {
+            bits.push(await rd.text());
+            meta.from.push("README");
+          }
+          const branch = repo.default_branch || "main";
+          for (const path of ["package.json", "pyproject.toml", "requirements.txt", "go.mod"]) {
+            const r = await fetch("https://raw.githubusercontent.com/" + gh.owner + "/" + gh.repo + "/" + branch + "/" + path);
+            if (r.ok) {
+              bits.push(await r.text());
+              meta.from.push(path);
+            }
+          }
+        } catch (err) {
+          meta.error = String(err.message || err);
+        }
+        return { text: bits.join("\n\n"), meta };
+      }
+
+      try {
+        const r = await fetch(url.trim());
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        bits.push(await r.text());
+        meta.from.push("fetched page");
+        meta.title = url.trim();
+      } catch (err) {
+        meta.error = "The browser could not read that URL (" + clip(String(err.message || err), 80) + "). Public GitHub usually works. Anything else: paste the README.";
+      }
+      return { text: bits.join("\n\n"), meta };
+    }
+
+    function scan(text) {
+      const hits = [];
+      for (const rule of RULES) {
+        const m = text.match(rule.re);
+        if (!m) continue;
+        const i = Math.max(0, text.toLowerCase().indexOf(m[0].toLowerCase()));
+        const quote = clip(text.slice(Math.max(0, i - 40), i + 80).replace(/\n/g, " "));
+        hits.push({ ...rule, quote: quote || m[0] });
+      }
+      return hits;
+    }
+
+    function score(hits) {
+      let s = 0, r = 0, k = 0;
+      for (const h of hits) {
+        if (h.side === "sluice") s += h.w;
+        if (h.side === "rakho") r += h.w;
+        if (h.side === "skip") k += h.w;
+      }
+      const band = (n, other, skipw) => {
+        if (n <= 0 || (skipw >= n && n < 3)) return "skip";
+        if (n < 3 && other >= 3) return "maybe";
+        if (n < 3) return "maybe";
+        return "fit";
+      };
+      return { sluice: band(s, r, k), rakho: band(r, s, k), s, r, k };
+    }
+
+    function splitConcerns(raw) {
+      return raw.split(/\n|(?<=\.)\s+(?=[A-Z])/).map((x) => x.trim()).filter((x) => x.length > 8);
+    }
+
+    function replyConcern(q, ctx) {
+      for (const h of CONCERN_HANDLERS) {
+        if (h.re.test(q)) return h.fn(q, ctx);
+      }
+      const lean = ctx.sluice === "fit" && ctx.rakho === "fit" ? "both libraries"
+        : ctx.sluice === "fit" || ctx.sluice === "maybe" ? "Sluice more than Rakho"
+        : ctx.rakho === "fit" || ctx.rakho === "maybe" ? "Rakho more than Sluice"
+        : "neither, unless this concern hides a tool hop or a diary";
+      return `You raised "${clip(q)}". From what I could read, that points at ${lean}. It does not by itself mean you should install both. If this worry is about content leaving through a tool, that is Sluice. If it is about what a person is allowed to have remembered, that is Rakho.`;
+    }
+
+    function shortName(label) {
+      const s = (label || "").replace(/\s+/g, " ").trim();
+      const gh = s.match(/([\w.-]+)\/([\w.-]+)/);
+      if (gh) return gh[2];
+      if (s.length <= 64) return s;
+      const cut = s.slice(0, 64);
+      const sp = cut.lastIndexOf(" ");
+      return (sp > 24 ? cut.slice(0, sp) : cut);
+    }
+
+    function sideCopy(name, band, hits, helpFit, helpSkip) {
+      const mine = hits.filter((h) => h.side === (name === "Sluice" ? "sluice" : "rakho"));
+      const el = document.createElement("div");
+      el.className = "lane " + band;
+      const h = document.createElement("h2");
+      h.textContent = name + ": " + band;
+      el.appendChild(h);
+      const p = document.createElement("p");
+      p.style.color = "var(--dim)";
+      if (band === "skip") p.textContent = helpSkip;
+      else p.textContent = helpFit;
+      el.appendChild(p);
+      mine.slice(0, 4).forEach((hit) => {
+        const q = document.createElement("div");
+        q.className = "quote";
+        q.textContent = hit.label + ': "' + hit.quote + '"  ' + hit.help;
+        el.appendChild(q);
+      });
+      return el;
+    }
+
+    function paintDiagram(sluice, rakho, label) {
+      document.getElementById("agent-label").textContent = shortName(label) || "your agent";
+      const board = document.getElementById("board");
+      board.classList.remove("set");
+      const set = (id, band, onT, offT) => {
+        const box = document.getElementById("box-" + id);
+        box.className = "ticket gate " + band;
+        document.getElementById(id + "-b").textContent = band === "skip" ? offT : onT;
+        const stamp = document.getElementById(id + "-stamp");
+        if (stamp) stamp.textContent = band;
+      };
+      set("sluice", sluice, "scan + session taint on the second hop", "skip until a later tool call exists");
+      set("rakho", rakho, "inspect then keep, one actor, forget deletes vectors", "skip until someone must be remembered");
+      void board.offsetWidth;
+      board.classList.add("set");
+    }
+
+    function render(report) {
+      const { meta, idea, sluice, rakho, hits, opening, gaps, next, concernBlocks } = report;
+      const pane = document.getElementById("report");
+      pane.classList.remove("show");
+      void pane.offsetWidth;
+      pane.classList.add("show");
+      document.getElementById("source-line").textContent = meta.from.length
+        ? "Read: " + meta.from.join(", ") + (meta.title ? ". " + meta.title : "")
+        : (meta.error || "No repo was read. This report is from what you typed.");
+      const ss = document.getElementById("s-sluice");
+      const sr = document.getElementById("s-rakho");
+      ss.className = "stat " + sluice;
+      sr.className = "stat " + rakho;
+      ss.querySelector("b").textContent = sluice;
+      sr.querySelector("b").textContent = rakho;
+      document.getElementById("opening").textContent = opening;
+      paintDiagram(sluice, rakho, meta.title || idea || "your agent");
+      const sides = document.getElementById("sides");
+      sides.innerHTML = "";
+      sides.appendChild(sideCopy(
+        "Sluice", sluice, hits,
+        report.sluiceWhy || "On this work, Sluice would sit on the tool path, remember sensitive values for the session, and block the same value leaving through another call.",
+        report.sluiceWhy || "I did not find a second hop (untrusted read, then pay/mail/write). A chatbot or FAQ does not need Sluice."
+      ));
+      sides.appendChild(sideCopy(
+        "Rakho", rakho, hits,
+        report.rakhoWhy || "On this work, Rakho would be the diary: inspect before keep, actor_id so people do not mix, nikaalo that admits when the token bag skips, dekho so you can see the cut, bhoolo that deletes vectors.",
+        report.rakhoWhy || "I did not find a per-person notebook, a forget promise, or multi-actor isolation. Skip Rakho until those are real."
+      ));
+      const box = document.getElementById("concern-out");
+      box.innerHTML = "";
+      if (concernBlocks.length) {
+        const h = document.createElement("h2");
+        h.textContent = "Your concerns, answered against this work";
+        box.appendChild(h);
+        concernBlocks.forEach((c) => box.appendChild(c));
+      }
+      document.getElementById("gaps").textContent = gaps;
+      document.getElementById("next").textContent = next;
+    }
+
+    function denials(idea) {
+      const t = idea.toLowerCase();
+      return {
+        noTools: /no tool|without tools|does not call tools|no mcp|no logins, no tool/.test(t),
+        noDiary: /no per-user|no diary|no memory|fixed (help|knowledge)|faq bot|public faq/.test(t),
+      };
+    }
+
+    function compose(text, idea, concerns, meta) {
+      const product = [idea, text].join("\n");
+      const hits = scan(product);
+      let { sluice, rakho } = score(hits);
+      const deny = denials(idea);
+      if (deny.noTools) sluice = "skip";
+      if (deny.noDiary) rakho = "skip";
+      else if (rakho === "skip" && /remember|notebook|forget must|actor/.test(idea.toLowerCase())) rakho = "maybe";
+      const ctx = { sluice, rakho, hits };
+      const who = meta.title || parseGithub((document.getElementById("url").value || "")) || "this agent";
+      const seen = hits.map((h) => h.label);
+      const unique = [...new Set(seen)];
+      let opening = "Here is what I could actually ground.";
+      if (meta.title) opening += " Repo signal: " + meta.title + ".";
+      if (idea.trim()) opening += " You described it as: \"" + clip(idea, 160) + "\".";
+      if (unique.length) opening += " In the text I saw: " + unique.slice(0, 8).join(", ") + ".";
+      else opening += " I did not find MCP, outbound tools, a people-notebook, or a forget promise. That usually means neither library, unless your concerns add a hop I cannot see in the README.";
+      if (meta.error) opening += " Limit: " + meta.error;
+
+      const concernBlocks = splitConcerns(concerns).map((q) => {
+        const d = document.createElement("div");
+        d.className = "concern";
+        const h = document.createElement("h3");
+        h.textContent = q;
+        const p = document.createElement("p");
+        p.textContent = replyConcern(q, ctx);
+        d.appendChild(h);
+        d.appendChild(p);
+        return d;
+      });
+
+      const missing = [];
+      if (sluice === "skip") missing.push("a later tool call driven by something the agent read");
+      if (rakho === "skip") missing.push("a per-person diary, a real forget, or more than one actor");
+      if (!text.trim() && !idea.trim()) missing.push("any description of the product (paste a README or a link I can read)");
+      const gaps = missing.length
+        ? "I did not see " + missing.join(", ") + ". If those exist off-README, add them in concerns or paste the page that shows them. I will not invent a money path or a notebook."
+        : "The README and your note were enough to take a side. Still confirm the hop in a real trace: one untrusted read, then one tool call, and/or one recall across a user id.";
+
+      let next = "Do not install either yet. Write one sentence: what is untrusted, what tool might run next, whose notes persist. If you cannot fill those, skip.";
+      if (sluice !== "skip" && rakho !== "skip") {
+        next = "Wrap the dangerous tool (pay, mail, write) with Sluice or an equivalent origin check. Put Rakho only on keep/recall with actor_id. Keep a masked ledger of blocks; do not store the secret. Then dekho that actor.";
+      } else if (sluice !== "skip") {
+        next = "Put Sluice (or a stdio/HTTP wrap of your tools) on the hop you named. Do not add a memory DB until someone must be remembered next week.";
+      } else if (rakho !== "skip") {
+        next = "Drop Rakho in as keep/recall/forget for one actor. Leave Sluice out until a file or email can change a later call.";
+      }
+
+      return { meta, idea, sluice, rakho, hits, opening, gaps, next, concernBlocks };
+    }
+
+    const FIT_PROMPT_SYSTEM = `You analyse whether Sluice and/or Rakho fit this agent or app. You are a fit brief, not a closer.
+
+Definitions (do not blur them):
+
+- Sluice sits on the tool wire (MCP or HTTP tools). It scans calls, remembers sensitive values for this session, and blocks the same value leaving through another tool (read_file then send_email or create_invoice). Detectors are deterministic. Not IAM. Not a diary. Not an LLM judge.
+- Rakho is the notebook: inspect before keep, actor_id so people do not mix, nikaalo that admits when the token bag skips, dekho of the cut, bhoolo that deletes row + index + vector. Sluice is optional as a keep-gate. Not a hosted vector DB.
+- Blocking a tool call does not write a memory. If the agent must later recall that it refused, that is a Rakho keep of a masked outcome.
+- Clearing Rakho does not clear Sluice session fingerprints.
+
+Verdicts, each independently: fit | maybe | skip.
+
+Rules:
+1. Prefer skip. Install nothing you cannot point to in the source.
+2. Every claim needs a quote from the user idea, concerns, or fetched README. If it is not in the source, say so. Do not invent MCP, PayPal, memory, or multi-tenant.
+3. A worry is a question, not architecture. "Do we need agent memory?" does not mean they have a diary.
+4. FAQ / one-shot summarize / no tools / no per-user notes: both skip unless the source shows a later tool hop or a people-notebook.
+5. Mention PayPal only if the source has a money or invoice hop.
+6. Do not use em dashes. Use commas, periods, or colons.
+7. The model writing this report is not part of the product path.
+
+Return only JSON (no markdown fence), shape:
+{"sluice":"fit|maybe|skip","rakho":"fit|maybe|skip","opening":"","sluice_why":"","rakho_why":"","quotes":[{"side":"sluice","label":"","quote":"","help":""}],"concerns":[{"concern":"","reply":""}],"gaps":"","next":""}`;
+
+    const PROVIDERS = {
+      openai: { base: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini" },
+      openrouter: { base: "https://openrouter.ai/api/v1/chat/completions", model: "openai/gpt-4o-mini" },
+      groq: { base: "https://api.groq.com/openai/v1/chat/completions", model: "llama-3.3-70b-versatile" },
+      custom: { base: "", model: "" }
+    };
+
+    function concernEl(title, body) {
+      const d = document.createElement("div");
+      d.className = "concern";
+      const h = document.createElement("h3");
+      h.textContent = title;
+      const p = document.createElement("p");
+      p.textContent = body;
+      d.appendChild(h);
+      d.appendChild(p);
+      return d;
+    }
+
+    function reportFromLLM(data, meta, idea) {
+      const hits = (data.quotes || []).map((q) => ({
+        side: q.side === "rakho" ? "rakho" : "sluice",
+        label: q.label || q.side,
+        quote: q.quote || "",
+        help: q.help || "",
+        w: 1
+      }));
+      const concernBlocks = (data.concerns || []).filter((c) => c && c.concern).map((c) =>
+        concernEl(c.concern, c.reply || "")
+      );
+      const from = (meta.from || []).concat(["your model"]);
+      return {
+        meta: { ...meta, from },
+        idea,
+        sluice: data.sluice,
+        rakho: data.rakho,
+        hits,
+        opening: data.opening || "",
+        sluiceWhy: data.sluice_why || "",
+        rakhoWhy: data.rakho_why || "",
+        gaps: data.gaps || "",
+        next: data.next || "",
+        concernBlocks
+      };
+    }
+
+    function parseModelJson(raw) {
+      let text = String(raw || "").trim();
+      const fence = text.match(/```(?:json)?\s*([\s\S]*?)```/);
+      if (fence) text = fence[1].trim();
+      const data = JSON.parse(text);
+      const ok = { fit: 1, maybe: 1, skip: 1 };
+      if (!ok[data.sluice] || !ok[data.rakho]) throw new Error("model did not return fit/maybe/skip");
+      return data;
+    }
+
+    async function loadFitPrompt() {
+      try {
+        const r = await fetch("fit-prompt.md");
+        if (!r.ok) return FIT_PROMPT_SYSTEM;
+        const text = await r.text();
+        const parts = text.split("## System");
+        return (parts[1] || text).trim() || FIT_PROMPT_SYSTEM;
+      } catch {
+        return FIT_PROMPT_SYSTEM;
+      }
+    }
+
+    async function callModel(system, user, key, base, model) {
+      const headers = {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + key
+      };
+      if (base.includes("openrouter.ai")) {
+        headers["HTTP-Referer"] = location.origin;
+        headers["X-Title"] = "Rakho Sluice fit";
+      }
+      const r = await fetch(base, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          model,
+          temperature: 0.2,
+          messages: [
+            { role: "system", content: system },
+            { role: "user", content: user }
+          ]
+        })
+      });
+      const raw = await r.text();
+      if (!r.ok) throw new Error("provider HTTP " + r.status + ": " + clip(raw, 200));
+      const data = JSON.parse(raw);
+      const content = data.choices && data.choices[0] && data.choices[0].message
+        ? data.choices[0].message.content
+        : "";
+      if (!content) throw new Error("provider returned no content");
+      return content;
+    }
+
+    function saveByok() {
+      const remember = document.getElementById("remember-key").checked;
+      const pack = {
+        provider: document.getElementById("provider").value,
+        model: document.getElementById("model").value,
+        base: document.getElementById("base").value
+      };
+      sessionStorage.setItem("rakho-fit-byok", JSON.stringify({
+        ...pack,
+        key: document.getElementById("apikey").value
+      }));
+      if (remember) {
+        localStorage.setItem("rakho-fit-byok", JSON.stringify({
+          ...pack,
+          key: document.getElementById("apikey").value
+        }));
+      } else {
+        const prev = JSON.parse(localStorage.getItem("rakho-fit-byok") || "{}");
+        localStorage.setItem("rakho-fit-byok", JSON.stringify({ ...pack, key: "" }));
+        void prev;
+      }
+    }
+
+    function restoreByok() {
+      let pack = {};
+      try { pack = JSON.parse(localStorage.getItem("rakho-fit-byok") || "{}"); } catch { pack = {}; }
+      if (!pack.provider) {
+        try { pack = JSON.parse(sessionStorage.getItem("rakho-fit-byok") || "{}"); } catch { pack = {}; }
+      }
+      if (pack.provider) document.getElementById("provider").value = pack.provider;
+      if (pack.model) document.getElementById("model").value = pack.model;
+      if (pack.base) document.getElementById("base").value = pack.base;
+      if (pack.key) {
+        document.getElementById("apikey").value = pack.key;
+        document.getElementById("remember-key").checked = true;
+      }
+      syncProviderDefaults(false);
+    }
+
+    function syncProviderDefaults(overwriteModel) {
+      const p = document.getElementById("provider").value;
+      const spec = PROVIDERS[p] || PROVIDERS.custom;
+      const model = document.getElementById("model");
+      const base = document.getElementById("base");
+      if (overwriteModel || !model.value) model.value = spec.model;
+      if (p !== "custom" && (overwriteModel || !base.value)) base.value = spec.base;
+    }
+
+    async function run() {
+      const btn = document.getElementById("go");
+      const status = document.getElementById("status");
+      btn.disabled = true;
+      status.classList.add("busy");
+      status.textContent = "Reading what you pointed at…";
+      try {
+        const url = document.getElementById("url").value;
+        const idea = document.getElementById("idea").value;
+        const concerns = document.getElementById("concerns").value;
+        const paste = document.getElementById("paste").value;
+        const { text, meta } = await loadSource(url, paste);
+        if (!text.trim() && !idea.trim() && !concerns.trim()) {
+          status.textContent = "Need a link, a description, or a paste. I will not guess an architecture.";
+          return;
+        }
+        saveByok();
+        const key = document.getElementById("apikey").value.trim();
+        const model = document.getElementById("model").value.trim();
+        const base = document.getElementById("base").value.trim();
+        if (key) {
+          status.textContent = "Read source. Asking your model with the fit prompt…";
+          try {
+            const system = await loadFitPrompt();
+            const user = "URL: " + (url || "(none)") + "\n\nIDEA:\n" + (idea || "(none)") +
+              "\n\nCONCERNS:\n" + (concerns || "(none)") +
+              "\n\nFETCHED SOURCE (README / paste):\n" + (text.slice(0, 24000) || "(none)") + "\n";
+            const raw = await callModel(system, user, key, base || PROVIDERS.openai.base, model || "gpt-4o-mini");
+            const data = parseModelJson(raw);
+            render(reportFromLLM(data, meta, idea));
+            status.textContent = (meta.from.length ? "Read " + meta.from.join(", ") + ". " : "") +
+              "Report from your model. The model is not in keep or on the wire.";
+            return;
+          } catch (llmErr) {
+            const msg = String(llmErr.message || llmErr);
+            status.textContent = "Model path failed (" + clip(msg, 140) + "). Falling back to local detectors. If this was CORS, use python3 scripts/fit_byok.py.";
+            render(compose(text, idea, concerns, meta));
+            return;
+          }
+        }
+        status.textContent = meta.from.length ? "Read " + meta.from.join(", ") + ". Local detectors (no key)." : (meta.error || "Working from your words only. Local detectors.");
+        render(compose(text, idea, concerns, meta));
+      } catch (err) {
+        status.textContent = "Could not finish: " + clip(String(err.message || err), 120);
+      } finally {
+        btn.disabled = false;
+        status.classList.remove("busy");
+      }
+    }
+
+    document.getElementById("go").onclick = run;
+    document.getElementById("ex-paypal").onclick = () => {
+      document.getElementById("url").value = "https://github.com/krishyaid-coder/PayPal-Hackathon-x-sluice";
+      document.getElementById("idea").value = "An agent reads invoice files and tries to create a PayPal invoice. Poisoned files must not become a payee. Krishy should remember what was blocked.";
+      document.getElementById("concerns").value = "We cannot store raw payee emails in the notebook.\nForget must wipe Krishy's notes, not only hide them.\nDoes Sluice on the money call already replace memory?";
+      document.getElementById("paste").value = "";
+      run();
+    };
+    document.getElementById("ex-faq").onclick = () => {
+      document.getElementById("url").value = "";
+      document.getElementById("idea").value = "Public FAQ bot over a fixed help center. No logins, no tool calls, no per-user diary.";
+      document.getElementById("concerns").value = "People asked if we need agent memory anyway.\nAlso worried about prompt injection in the questions.";
+      document.getElementById("paste").value = "";
+      run();
+    };
+    document.getElementById("provider").addEventListener("change", () => syncProviderDefaults(true));
+    restoreByok();
+    loadFitPrompt().then((t) => {
+      const el = document.getElementById("prompt-view");
+      if (el) el.textContent = t;
+    });
+  </script>
+</body>
+</html>
