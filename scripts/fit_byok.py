@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Run the Sluice/Rakho fit prompt with a key from the environment.
+"""Recommended key path for the Sluice/Rakho fit prompt.
 
-The key never goes to a Rakho server. No key: use docs/fit.html detector path instead.
+The key never goes to a Rakho server. docs/fit.html is the no-key detector
+page (a static file). Paste a key in the browser only if you have read that
+file; CORS often blocks it. Prefer this CLI.
 """
 
 from __future__ import annotations

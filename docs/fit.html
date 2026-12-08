@@ -73,6 +73,7 @@
     }
     .question em { font-style: italic; color: var(--saffron); }
     .lede { color: var(--dim); margin: 0 0 26px; max-width: 36rem; }
+    .hint { color: var(--mute); font-size: 0.82rem; margin: 6px 0 0; max-width: 36rem; }
     .stage {
       display: flex;
       flex-direction: column;
@@ -331,6 +332,17 @@
       border-left: 2px solid var(--saffron); padding: 2px 0 2px 12px;
       color: var(--dim); font-size: 0.88rem; margin: 10px 0;
     }
+    .quote.dim { opacity: 0.55; border-left-color: var(--mute); }
+    .caveat {
+      display: none;
+      border-left: 2px solid var(--maybe);
+      padding: 8px 0 8px 12px;
+      color: var(--maybe);
+      font-size: 0.92rem;
+      margin: 4px 0 18px;
+      max-width: 42rem;
+    }
+    .caveat.show { display: block; }
     .concern { border-top: 1px solid var(--line); padding: 14px 0; margin: 0; background: none; }
     .concern h3 { margin: 0; font-size: 0.92rem; font-weight: 600; }
     .concern p { margin: 6px 0 0; color: var(--dim); }
@@ -356,8 +368,9 @@
 
     <h1 class="question">Does this fit <em>this</em> work?</h1>
     <p class="lede">
+      A local fit guide for Sluice and Rakho, not a runtime API.
       Drop a public GitHub URL. I will say Sluice, Rakho, both, or neither.
-      No key uses local detectors. Your key uses our prompt. Skip is allowed.
+      Skip is allowed. A skip off a thin README is not proof.
     </p>
 
     <div class="stage">
@@ -367,6 +380,7 @@
 
         <label class="field" for="idea">What it does</label>
         <textarea id="idea" class="tall" placeholder="What it reads, which tools it calls, whose notes persist, what forget means."></textarea>
+        <p class="hint">If the README never mentions the hop, say it here. Otherwise skip can be a shallow read.</p>
 
         <label class="field" for="concerns">Worries the README does not cover</label>
         <textarea id="concerns" placeholder="Already on Mem0. GDPR delete is a promise. Not sure MCP is in scope."></textarea>
@@ -375,10 +389,12 @@
         <textarea id="paste" placeholder="README or a product page."></textarea>
 
         <details class="byok">
-          <summary>Optional: your LLM key</summary>
+          <summary>Optional model (CLI is the recommended key path)</summary>
           <p>
-            Sent only to the provider you pick. No Rakho server. Prefer a throwaway key.
-            If the browser is blocked (CORS), run <code>python3 scripts/fit_byok.py</code>.
+            This page is a static file you can read. Local detectors need no key.
+            If you want the fit prompt with a model, keep the key out of the browser:
+            <code>python3 scripts/fit_byok.py</code>.
+            A key pasted here never goes to a Rakho server, only to the provider you pick, and CORS often blocks it anyway.
           </p>
           <div class="byok-grid">
             <div>
@@ -447,8 +463,9 @@
         </div>
       </div>
 
-    <div id="report">
+        <div id="report">
       <p class="source" id="source-line"></p>
+      <p class="caveat" id="caveat"></p>
       <div class="stats">
         <div class="stat" id="s-sluice"><b>skip</b><small>Sluice</small></div>
         <div class="stat" id="s-rakho"><b>skip</b><small>Rakho</small></div>
@@ -469,7 +486,8 @@
       <a href="https://github.com/krishyaid-coder/sluice">krishyaid-coder/sluice</a>.
       Rakho is an inspect-then-keep notebook. Neither is IAM. Neither is an LLM judge.
       Public GitHub is read through the GitHub API from your browser. Private apps need a paste.
-      Optional model: your key, our prompt (<a href="fit-prompt.md">fit-prompt.md</a>). CLI: <code>python3 scripts/fit_byok.py</code>.
+      Recommended model path: <code>python3 scripts/fit_byok.py</code> with <a href="fit-prompt.md">fit-prompt.md</a>.
+      A key in this page is optional and stays between your browser and that provider.
     </footer>
   </div>
   <script>
@@ -488,16 +506,16 @@
         help: "Writes to GitHub from an agent are a hop. Sluice can block a token that already entered the session." },
       { re: /langchain|langgraph|openai tools|function calling|tool[_ -]?call/i, side: "sluice", w: 2, label: "tool-calling agent",
         help: "If the model picks tools, you have a wire. Sluice is the gate on that wire, not a prompt filter." },
-      { re: /prompt injection|tool poisoning|ignore previous/i, side: "sluice", w: 3, label: "injection / poison",
-        help: "Sluice detectors run on tool responses. Rakho's keep-gate also refuses injection-shaped notes. Those are different moments." },
-      { re: /\bsecret|\bapi[_-]?key|sk-|password|taint|pii\b/i, side: "sluice", w: 2, label: "secrets or PII on the wire",
-        help: "Sluice remembers sensitive values for the rest of the session and blocks reuse in another tool." },
+      { re: /prompt injection|tool poisoning|ignore previous/i, side: "sluice", w: 1, label: "injection / poison",
+        help: "Injection talk without a later tool call is not a Sluice hop. It only counts beside a real wire." },
+      { re: /\bsecret|\bapi[_-]?key|sk-|password|taint|pii\b/i, side: "sluice", w: 1, label: "secrets or PII on the wire",
+        help: "Talking about secrets is not a tool hop. Sluice only matters if that value can leave through another call." },
       { re: /mem0|zep\b|lettra|memgpt|vector store|chroma|pinecone|weaviate|agent memory|long[- ]term memory/i, side: "rakho", w: 3, label: "memory layer",
         help: "You already care about recall. Rakho's job is inspect-before-keep, actor isolation, and forget that deletes vectors, which most memory stores do not prove." },
       { re: /remember (the )?user|across (chats|sessions)|conversation history|per[- ]customer|per[- ]user memory|\bremember what\b|should remember/i, side: "rakho", w: 3, label: "cross-session memory",
         help: "Sluice's taint store dies with the session. A diary that must survive until next week is Rakho." },
       { re: /gdpr|ccpa|right to be forgotten|forget me|delete account|erase (my )?data/i, side: "rakho", w: 3, label: "forget / delete",
-        help: "Rakho bhoolo deletes the row, FTS index, and embedding. Sluice audit logs are a different file. Clearing one does not clear the other." },
+        help: "Rakho forget (bhoolo) deletes the row, search index, and embedding. Sluice audit logs are a different file. Clearing one does not clear the other." },
       { re: /multi[- ]tenant|actor_id|user_id|org_id|isolation|another (customer|user|tenant)/i, side: "rakho", w: 3, label: "more than one person",
         help: "Shared indexes leak. Rakho requires actor_id on every write so Krishy's notes never recall for Priya." },
       { re: /rag\b|retriev|embedd/i, side: "rakho", w: 1, label: "retrieval / embeddings",
@@ -508,13 +526,15 @@
         help: "A single summarize-and-stop turn has no notebook and often no later tool call." }
     ];
 
+    const SKIP_CAVEAT = "I only read your README, repo metadata, and manifests, plus what you typed. A skip may just mean those pages do not mention a later tool hop or a people-notebook. Paste what the agent actually does before you treat skip as a decision.";
+
     const CONCERN_HANDLERS = [
       { re: /mem0|zep|pinecone|chroma|weaviate|our own (memory|vector)/i, fn: (q, ctx) =>
           ctx.rakho === "skip"
             ? `You mentioned "${clip(q)}". If that store is a public corpus, Rakho does not replace it. If it is people-notes, ask whether it inspects before write, isolates actors, and deletes embeddings on forget. If any of those is missing, Rakho is a library beside it, not a rip-and-replace by default.`
             : `You mentioned "${clip(q)}". Rakho is not a hosted vector DB. It is SQLite plus a keep-gate plus actor_id. Keep the existing index for documents if you want. Use Rakho for the agent's diary of people, refusals, and forget receipts.` },
       { re: /gdpr|privacy|forget|delet|retention|compliance/i, fn: (q, ctx) =>
-          `On "${clip(q)}": Rakho can prove a person's notes and vectors are gone (dekho after bhoolo). Sluice keeps an audit of allow/block and session fingerprints in a different SQLite. A customer "forget me" has to name both stores if you run both. If you only have a search index today, that is the gap Rakho is for.` },
+          `On "${clip(q)}": Rakho can prove a person's notes and vectors are gone (inspect after forget: dekho after bhoolo). Sluice keeps an audit of allow/block and session fingerprints in a different SQLite. A customer "forget me" has to name both stores if you run both. If you only have a search index today, that is the gap Rakho is for.` },
       { re: /latency|slow|performance|hot path|payment path/i, fn: () =>
           `On latency: Sluice is a local process on the wire (detectors, not an LLM judge). Rakho is in-process SQLite plus hashing or Jina. Neither is a round trip to a hosted policy API. If the payment path cannot take another local scan, Sluice still belongs only on that hop, not on every chat token.` },
       { re: /mcp|not (on )?mcp|we don't use mcp|no mcp/i, fn: (q, ctx) =>
@@ -536,7 +556,7 @@
             ? `On "${clip(q)}": if questions never trigger a tool, Sluice has no hop to sit on. A prompt filter or Rakho's keep-gate (if you stored the question) is the relevant layer, not a taint store.`
             : `On "${clip(q)}": Sluice scans tool responses for injection and poisoning. That is the hop after a read, not the chat box by itself.` },
       { re: /replace memory|already replace memory/i, fn: () =>
-          `No. Blocking the money or mail call does not write a recallable note. If someone must later nikaalo that it was blocked, you still keep a masked outcome in Rakho. Sluice audit is not a diary.` },
+          `No. Blocking the money or mail call does not write a recallable note. If someone must later recall (nikaalo) that it was blocked, you still keep a masked outcome in Rakho. Sluice audit is not a diary.` },
       { re: /store raw|payee email|raw email|cannot store/i, fn: () =>
           `Do not keep the live payee. Rakho's keep-gate redacts or skips PII. Sluice origin tagging uses a fingerprint on the wire, not the notebook string. Those two stores must not be treated as the same email field.` },
     ];
@@ -606,14 +626,53 @@
       return { text: bits.join("\n\n"), meta };
     }
 
+    function clauseAround(text, index, matchLen) {
+      let start = 0;
+      let end = text.length;
+      for (const sep of [".", "\n", ";", "!"]) {
+        const i = text.lastIndexOf(sep, index - 1);
+        if (i >= start) start = i + 1;
+        const j = text.indexOf(sep, index + matchLen);
+        if (j !== -1 && j < end) end = j;
+      }
+      return { before: text.slice(start, index), around: text.slice(start, end) };
+    }
+
+    function windowWeight(text, index, matchLen, baseW) {
+      const { before, around } = clauseAround(text, index, matchLen);
+      if (/(?:^|[^a-z])(?:not|n't|never|without|no|neither|nor|isn't|aren't|don't|doesn't|won't|cannot|can't)\b/i.test(before)
+          || /\b(?:not an?|is not|are not|no longer)\b/i.test(before)) {
+        return { w: 0, tag: "negated" };
+      }
+      if (/\b(?:example|e\.g\.|for instance|sample|illustration|demo only|for demo)\b/i.test(around.toLowerCase())) {
+        return { w: Math.max(0, Math.round(baseW * 0.25)), tag: "example" };
+      }
+      return { w: baseW, tag: "" };
+    }
+
     function scan(text) {
       const hits = [];
       for (const rule of RULES) {
-        const m = text.match(rule.re);
-        if (!m) continue;
-        const i = Math.max(0, text.toLowerCase().indexOf(m[0].toLowerCase()));
-        const quote = clip(text.slice(Math.max(0, i - 40), i + 80).replace(/\n/g, " "));
-        hits.push({ ...rule, quote: quote || m[0] });
+        const flags = rule.re.flags.includes("g") ? rule.re.flags : rule.re.flags + "g";
+        const re = new RegExp(rule.re.source, flags);
+        let best = null;
+        let m;
+        while ((m = re.exec(text)) !== null) {
+          const i = m.index;
+          const adj = windowWeight(text, i, m[0].length, rule.w);
+          const quote = clip(text.slice(Math.max(0, i - 40), i + 80).replace(/\n/g, " "));
+          const hit = { ...rule, w: adj.w, discount: adj.tag, quote: quote || m[0] };
+          if (!best || hit.w > best.w || (hit.w === best.w && !hit.discount && best.discount)) best = hit;
+          if (m[0].length === 0) re.lastIndex += 1;
+        }
+        if (best) hits.push(best);
+      }
+      const hop = hits.some((h) => h.side === "sluice" && h.w > 0 && /MCP|email|money|message|GitHub|tool-calling/.test(h.label));
+      for (const h of hits) {
+        if (h.side === "sluice" && /injection|secrets or PII/.test(h.label) && !hop) {
+          h.w = 0;
+          h.discount = h.discount || "no hop";
+        }
       }
       return hits;
     }
@@ -625,13 +684,13 @@
         if (h.side === "rakho") r += h.w;
         if (h.side === "skip") k += h.w;
       }
-      const band = (n, other, skipw) => {
-        if (n <= 0 || (skipw >= n && n < 3)) return "skip";
-        if (n < 3 && other >= 3) return "maybe";
+      const band = (n, skipw) => {
+        if (n <= 0) return "skip";
+        if (skipw >= n && n < 3) return "skip";
         if (n < 3) return "maybe";
         return "fit";
       };
-      return { sluice: band(s, r, k), rakho: band(r, s, k), s, r, k };
+      return { sluice: band(s, k), rakho: band(r, k), s, r, k };
     }
 
     function splitConcerns(raw) {
@@ -671,10 +730,17 @@
       if (band === "skip") p.textContent = helpSkip;
       else p.textContent = helpFit;
       el.appendChild(p);
-      mine.slice(0, 4).forEach((hit) => {
+      const ranked = mine.filter((h) => h.w > 0).slice(0, 4);
+      ranked.forEach((hit) => {
         const q = document.createElement("div");
         q.className = "quote";
         q.textContent = hit.label + ': "' + hit.quote + '"  ' + hit.help;
+        el.appendChild(q);
+      });
+      mine.filter((h) => h.discount && h.w === 0).slice(0, 2).forEach((hit) => {
+        const q = document.createElement("div");
+        q.className = "quote dim";
+        q.textContent = "Not counted (" + hit.discount + "): " + hit.label + ' "' + hit.quote + '"';
         el.appendChild(q);
       });
       return el;
@@ -713,18 +779,26 @@
       ss.querySelector("b").textContent = sluice;
       sr.querySelector("b").textContent = rakho;
       document.getElementById("opening").textContent = opening;
+      const caveat = document.getElementById("caveat");
+      if (sluice === "skip" || rakho === "skip") {
+        caveat.textContent = SKIP_CAVEAT;
+        caveat.classList.add("show");
+      } else {
+        caveat.textContent = "";
+        caveat.classList.remove("show");
+      }
       paintDiagram(sluice, rakho, meta.title || idea || "your agent");
       const sides = document.getElementById("sides");
       sides.innerHTML = "";
       sides.appendChild(sideCopy(
         "Sluice", sluice, hits,
         report.sluiceWhy || "On this work, Sluice would sit on the tool path, remember sensitive values for the session, and block the same value leaving through another call.",
-        report.sluiceWhy || "I did not find a second hop (untrusted read, then pay/mail/write). A chatbot or FAQ does not need Sluice."
+        report.sluiceWhy || "I did not find a second hop (untrusted read, then pay/mail/write) in what I could read. A chatbot or FAQ does not need Sluice. If the hop exists off-README, paste it."
       ));
       sides.appendChild(sideCopy(
         "Rakho", rakho, hits,
-        report.rakhoWhy || "On this work, Rakho would be the diary: inspect before keep, actor_id so people do not mix, nikaalo that admits when the token bag skips, dekho so you can see the cut, bhoolo that deletes vectors.",
-        report.rakhoWhy || "I did not find a per-person notebook, a forget promise, or multi-actor isolation. Skip Rakho until those are real."
+        report.rakhoWhy || "On this work, Rakho would be the diary: inspect before keep, actor_id so people do not mix, recall (nikaalo) that admits when the token bag skips, inspect (dekho) so you can see the cut, forget (bhoolo) that deletes vectors.",
+        report.rakhoWhy || "I did not find a per-person notebook, a forget promise, or multi-actor isolation in what I could read. Skip Rakho until those are real, or paste the diary hop."
       ));
       const box = document.getElementById("concern-out");
       box.innerHTML = "";
@@ -756,13 +830,18 @@
       else if (rakho === "skip" && /remember|notebook|forget must|actor/.test(idea.toLowerCase())) rakho = "maybe";
       const ctx = { sluice, rakho, hits };
       const who = meta.title || parseGithub((document.getElementById("url").value || "")) || "this agent";
-      const seen = hits.map((h) => h.label);
+      const seen = hits.filter((h) => h.w > 0).map((h) => h.label);
       const unique = [...new Set(seen)];
       let opening = "Here is what I could actually ground.";
       if (meta.title) opening += " Repo signal: " + meta.title + ".";
       if (idea.trim()) opening += " You described it as: \"" + clip(idea, 160) + "\".";
       if (unique.length) opening += " In the text I saw: " + unique.slice(0, 8).join(", ") + ".";
-      else opening += " I did not find MCP, outbound tools, a people-notebook, or a forget promise. That usually means neither library, unless your concerns add a hop I cannot see in the README.";
+      else opening += " I did not find MCP, outbound tools, a people-notebook, or a forget promise in the README and what you typed.";
+      const discounted = hits.filter((h) => h.discount);
+      if (discounted.length) {
+        opening += " I ignored " + [...new Set(discounted.map((h) => h.label))].slice(0, 5).join(", ")
+          + " where the sentence looked like a denial or an example.";
+      }
       if (meta.error) opening += " Limit: " + meta.error;
 
       const concernBlocks = splitConcerns(concerns).map((q) => {
@@ -781,13 +860,16 @@
       if (sluice === "skip") missing.push("a later tool call driven by something the agent read");
       if (rakho === "skip") missing.push("a per-person diary, a real forget, or more than one actor");
       if (!text.trim() && !idea.trim()) missing.push("any description of the product (paste a README or a link I can read)");
-      const gaps = missing.length
-        ? "I did not see " + missing.join(", ") + ". If those exist off-README, add them in concerns or paste the page that shows them. I will not invent a money path or a notebook."
+      let gaps = missing.length
+        ? "I did not see " + missing.join(", ") + ". If those exist off-README, write them under what it does, or paste the page that shows them. I will not invent a money path or a notebook."
         : "The README and your note were enough to take a side. Still confirm the hop in a real trace: one untrusted read, then one tool call, and/or one recall across a user id.";
+      if (sluice === "skip" || rakho === "skip") {
+        gaps += " " + SKIP_CAVEAT;
+      }
 
       let next = "Do not install either yet. Write one sentence: what is untrusted, what tool might run next, whose notes persist. If you cannot fill those, skip.";
       if (sluice !== "skip" && rakho !== "skip") {
-        next = "Wrap the dangerous tool (pay, mail, write) with Sluice or an equivalent origin check. Put Rakho only on keep/recall with actor_id. Keep a masked ledger of blocks; do not store the secret. Then dekho that actor.";
+        next = "Wrap the dangerous tool (pay, mail, write) with Sluice or an equivalent origin check. Put Rakho only on keep/recall with actor_id. Keep a masked ledger of blocks; do not store the secret. Then inspect (dekho) that actor.";
       } else if (sluice !== "skip") {
         next = "Put Sluice (or a stdio/HTTP wrap of your tools) on the hop you named. Do not add a memory DB until someone must be remembered next week.";
       } else if (rakho !== "skip") {
@@ -802,7 +884,7 @@
 Definitions (do not blur them):
 
 - Sluice sits on the tool wire (MCP or HTTP tools). It scans calls, remembers sensitive values for this session, and blocks the same value leaving through another tool (read_file then send_email or create_invoice). Detectors are deterministic. Not IAM. Not a diary. Not an LLM judge.
-- Rakho is the notebook: inspect before keep, actor_id so people do not mix, nikaalo that admits when the token bag skips, dekho of the cut, bhoolo that deletes row + index + vector. Sluice is optional as a keep-gate. Not a hosted vector DB.
+- Rakho is the notebook: inspect before keep, actor_id so people do not mix, recall (nikaalo) that admits when the token bag skips, inspect (dekho) of the cut, forget (bhoolo) that deletes row + index + vector. Sluice is optional as a keep-gate. Not a hosted vector DB.
 - Blocking a tool call does not write a memory. If the agent must later recall that it refused, that is a Rakho keep of a masked outcome.
 - Clearing Rakho does not clear Sluice session fingerprints.
 
@@ -816,6 +898,9 @@ Rules:
 5. Mention PayPal only if the source has a money or invoice hop.
 6. Do not use em dashes. Use commas, periods, or colons.
 7. The model writing this report is not part of the product path.
+8. A skip from a thin README is not proof. If you skip, say you only saw README, manifests, and the user's note. Ask them to paste the actual hop or diary before walking away.
+9. Treat "not an MCP tool", "no tools", "example", "e.g." as non-evidence for that keyword. Do not quote a denial as architecture.
+10. User-facing prose is English first. Hindi verbs may appear once in parentheses: recall (nikaalo), inspect (dekho), forget (bhoolo).
 
 Return only JSON (no markdown fence), shape:
 {"sluice":"fit|maybe|skip","rakho":"fit|maybe|skip","opening":"","sluice_why":"","rakho_why":"","quotes":[{"side":"sluice","label":"","quote":"","help":""}],"concerns":[{"concern":"","reply":""}],"gaps":"","next":""}`;
@@ -1002,7 +1087,7 @@ Return only JSON (no markdown fence), shape:
             return;
           } catch (llmErr) {
             const msg = String(llmErr.message || llmErr);
-            status.textContent = "Model path failed (" + clip(msg, 140) + "). Falling back to local detectors. If this was CORS, use python3 scripts/fit_byok.py.";
+            status.textContent = "Browser model path failed (" + clip(msg, 140) + "). Local detectors instead. For a key, use python3 scripts/fit_byok.py (recommended).";
             render(compose(text, idea, concerns, meta));
             return;
           }

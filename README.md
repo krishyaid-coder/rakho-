@@ -231,14 +231,15 @@ rakho --db memory.db dekho --actor krishy
 
 Empty stored + empty refused means it actually forgot, including the vectors.
 
-## Does this fit your agent?
+## Fit guide: Sluice, Rakho, both, or neither
 
-Sluice sits on the **tool wire**. Rakho is the **notebook**. They are not the same SQLite.
+This is a **local docs page**, not a runtime API. Sluice sits on the **tool wire**. Rakho is the **notebook**. They are not the same SQLite. The page exists to say skip when skip is honest.
 
-Open [docs/fit.html](docs/fit.html). Paste a public GitHub (or app) link, what the agent does, and worries that are not in the README. With no key, the page uses local detectors. Optional: your LLM key (browser talks to **your** provider; we have no server). The prompt is [docs/fit-prompt.md](docs/fit-prompt.md). Skip is first-class. PayPal is one example, not the only path.
+Open [docs/fit.html](docs/fit.html) from a local server (`cd docs && python3 -m http.server 8765`). It is a static file you can read. Paste a public GitHub link, what the agent does, and worries that are not in the README. No key: local detectors over README, manifests, and what you type. A skip off a thin README is not proof the hop does not exist. Skip is first-class. PayPal is one example, not the only path.
+
+If you want the fit prompt with a model, keep the key in the shell. The prompt is [docs/fit-prompt.md](docs/fit-prompt.md).
 
 ```bash
-# if the browser cannot reach the provider (CORS):
 export OPENAI_API_KEY=sk-...
 python3 scripts/fit_byok.py --idea "your agent" --concerns "GDPR forget" --source-file README.md
 ```
