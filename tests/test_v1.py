@@ -106,9 +106,11 @@ def test_verb_collision_rejected(db: Rakho):
 
 def test_gate_redacts_aadhaar_and_pan():
     gate = DefaultPolicyGate()
-    aadhaar = gate.inspect("customer 2345 6789 0123 called about shipping")
+    # 2345 6789 0124 is Verhoeff-valid and UIDAI-shaped (does not start with 0/1).
+    aadhaar = gate.inspect("customer 2345 6789 0124 called about shipping")
     assert aadhaar.action == "redact"
     assert "2345" not in aadhaar.content
+    assert "aadhaar" in aadhaar.labels
     pan = gate.inspect("PAN ABCDE1234F is on file for this return")
     assert pan.action == "redact"
     assert "ABCDE1234F" not in pan.content

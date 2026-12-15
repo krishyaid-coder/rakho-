@@ -76,9 +76,11 @@ def bind_tools(store: Rakho) -> dict[str, ToolFn]:
 
 
 def _db(*, path: str | None = None, embedder: str | None = None, gate: str | None = None) -> Rakho:
+    # hash stays offline. auto/jina/hf only if the operator asked (flag or RAKHO_EMBEDDER).
+    # A JINA_API_KEY in the environment is not consent to ship recall queries off-box.
     return Rakho(
         path or os.environ.get("RAKHO_DB", "rakho.db"),
-        embedder=embedder or os.environ.get("RAKHO_EMBEDDER", "auto"),
+        embedder=embedder or os.environ.get("RAKHO_EMBEDDER", "hash"),
         gate=gate or os.environ.get("RAKHO_GATE", "default"),
     )
 
@@ -106,7 +108,11 @@ def create_mcp(store: Rakho) -> Any:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="rakho-mcp", description="Rakho as an MCP memory tool")
     parser.add_argument("--db", default=None)
-    parser.add_argument("--embedder", default=None)
+    parser.add_argument(
+        "--embedder",
+        default=None,
+        help="hash (offline default), auto, jina, or hf. A Jina/HF key in env is not enough.",
+    )
     parser.add_argument(
         "--gate",
         default=None,

@@ -438,24 +438,36 @@ class SQLiteEngine(StorageEngine):
         return memories_deleted, refusals_deleted, orphaned, ids
 
     def _orphan_derived(self, deleted_ids: list[str]) -> list[str]:
+        """Mark every note that depends on a forgotten id, however many hops down."""
         if not deleted_ids:
             return []
-        gone = set(deleted_ids)
-        orphaned: list[str] = []
         rows = self._conn.execute("SELECT id, metadata FROM memories").fetchall()
+        sources: dict[str, list[str]] = {}
         for row in rows:
             meta = json.loads(row["metadata"] or "{}")
             derived = meta.get("derived_from") or meta.get("source_ids") or []
             if isinstance(derived, str):
                 derived = [derived]
             if not isinstance(derived, list):
-                continue
-            if any(item in gone for item in derived):
-                self._conn.execute(
-                    "UPDATE memories SET trust = 'orphaned' WHERE id = ?",
-                    (row["id"],),
-                )
-                orphaned.append(row["id"])
+                derived = []
+            sources[row["id"]] = derived
+        tainted = set(deleted_ids)
+        orphaned: list[str] = []
+        changed = True
+        while changed:
+            changed = False
+            for memory_id, derived in sources.items():
+                if memory_id in tainted:
+                    continue
+                if any(item in tainted for item in derived):
+                    tainted.add(memory_id)
+                    orphaned.append(memory_id)
+                    changed = True
+        for memory_id in orphaned:
+            self._conn.execute(
+                "UPDATE memories SET trust = 'orphaned' WHERE id = ?",
+                (memory_id,),
+            )
         return orphaned
 
     def put_mutation(self, mutation: Mutation) -> None:

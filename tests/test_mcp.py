@@ -5,7 +5,8 @@ import json
 import pytest
 
 from rakho import Rakho
-from rakho.mcp_server import bind_tools
+from rakho.embeddings import HashingEmbedder, JinaEmbedder
+from rakho.mcp_server import _db, bind_tools
 
 
 @pytest.fixture
@@ -40,6 +41,25 @@ def test_mcp_tools_keep_recall_forget_audit(tools):
     assert empty["stored_count"] == 0
     assert empty["refused_count"] >= 1
     assert empty["mutation_count"] >= 1
+
+
+def test_mcp_stays_offline_even_when_jina_key_is_set(tmp_path, monkeypatch):
+    monkeypatch.setenv("JINA_API_KEY", "jina_should_not_phone_home")
+    monkeypatch.delenv("RAKHO_EMBEDDER", raising=False)
+    store = _db(path=str(tmp_path / "offline.db"))
+    try:
+        assert isinstance(store.embedder, HashingEmbedder)
+    finally:
+        store.close()
+
+
+def test_mcp_jina_only_when_operator_asks(tmp_path, monkeypatch):
+    monkeypatch.setenv("JINA_API_KEY", "jina_test")
+    store = _db(path=str(tmp_path / "jina.db"), embedder="jina")
+    try:
+        assert isinstance(store.embedder, JinaEmbedder)
+    finally:
+        store.close()
 
 
 def test_mcp_tool_names(tmp_path):

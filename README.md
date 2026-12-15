@@ -336,15 +336,19 @@ For agents that cannot `import rakho` (Claude Desktop, Cursor):
 
 ```bash
 pip install "rakho[mcp]"
-rakho-mcp --db memory.db --embedder auto
+rakho-mcp --db memory.db
 rakho-mcp --db memory.db --gate sluice
+rakho-mcp --db memory.db --embedder jina   # opt in: recall queries go to Jina
 ```
+
+MCP stays on the offline hash embedder by default. A `JINA_API_KEY` or `HF_TOKEN` in the environment is not consent. Pass `--embedder jina` / `hf` / `auto`, or set `RAKHO_EMBEDDER`, if you want recall to leave the machine.
 
 Tools: `keep` / `rakho`, `recall` / `nikaalo`, `forget` / `bhoolo`, `audit` / `dekho`, `graph`.
 
 ## v0.2
 
-- Default gate is **on** (secrets, obvious PII, injection-shaped content). Gate first, embed after.
+- Default gate is **on** (secrets, obvious PII, injection-shaped content). Gate first, embed after. Aadhaar needs a Verhoeff checksum, so ordinary record IDs are not refused.
+- Forget deletes the row. Notes `derived_from` a forgotten id are orphaned the full chain down (A → B → C), not one hop. `dekho` can still see them. Recall cannot.
 - Hindi / German secret phrases, Steuer-ID, and injection-shaped lines are caught in that default gate.
 - Episodes only: raw notes, one owner each. No summaries.
 - Forget is a real delete of notes (row + FTS + vector). Audit shows stored, refused, and an append-only mutation log. Refusals and forget events survive `bhoolo` so you can prove it; they never contain the secret.

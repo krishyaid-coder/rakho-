@@ -98,6 +98,67 @@ def _luhn_ok(digits: str) -> bool:
     return total % 10 == 0
 
 
+# Verhoeff (UIDAI Aadhaar). Random 12-digit record IDs must not look like Aadhaar.
+_VERHOEFF_D = (
+    (0, 1, 2, 3, 4, 5, 6, 7, 8, 9),
+    (1, 2, 3, 4, 0, 6, 7, 8, 9, 5),
+    (2, 3, 4, 0, 1, 7, 8, 9, 5, 6),
+    (3, 4, 0, 1, 2, 8, 9, 5, 6, 7),
+    (4, 0, 1, 2, 3, 9, 5, 6, 7, 8),
+    (5, 9, 8, 7, 6, 0, 4, 3, 2, 1),
+    (6, 5, 9, 8, 7, 1, 0, 4, 3, 2),
+    (7, 6, 5, 9, 8, 2, 1, 0, 4, 3),
+    (8, 7, 6, 5, 9, 3, 2, 1, 0, 4),
+    (9, 8, 7, 6, 5, 4, 3, 2, 1, 0),
+)
+_VERHOEFF_P = (
+    (0, 1, 2, 3, 4, 5, 6, 7, 8, 9),
+    (1, 5, 7, 6, 2, 8, 3, 0, 9, 4),
+    (5, 8, 0, 3, 7, 9, 6, 1, 4, 2),
+    (8, 9, 1, 6, 0, 4, 3, 5, 2, 7),
+    (9, 4, 5, 3, 1, 2, 6, 8, 7, 0),
+    (4, 2, 8, 6, 5, 7, 3, 9, 0, 1),
+    (2, 7, 9, 3, 8, 0, 6, 4, 1, 5),
+    (7, 0, 4, 6, 9, 1, 3, 2, 5, 8),
+)
+
+
+def _verhoeff_ok(digits: str) -> bool:
+    if not digits.isdigit():
+        return False
+    c = 0
+    for i, ch in enumerate(reversed(digits)):
+        c = _VERHOEFF_D[c][_VERHOEFF_P[i % 8][int(ch)]]
+    return c == 0
+
+
+def _aadhaar_ok(digits: str) -> bool:
+    """True only for a 12-digit UIDAI-shaped number (no leading 0/1, Verhoeff)."""
+    if len(digits) != 12 or not digits.isdigit():
+        return False
+    if digits[0] in "01":
+        return False
+    return _verhoeff_ok(digits)
+
+
+def _mask_or_keep(label: str, raw: str) -> str:
+    if label == "credit_card":
+        digits = re.sub(r"\D", "", raw)
+        if not _luhn_ok(digits):
+            return raw
+    if label == "aadhaar":
+        digits = re.sub(r"\D", "", raw)
+        if not _aadhaar_ok(digits):
+            return raw
+    if label == "iban" and len(re.sub(r"\s", "", raw)) < 15:
+        return raw
+    if label == "steuer_id":
+        digits = re.sub(r"\D", "", raw)
+        if len(digits) != 11 or digits.startswith("0"):
+            return raw
+    return _MASK.format(label=label)
+
+
 def _useful_remainder(text: str) -> str:
     cleaned = re.sub(r"\[REDACTED:[a-z_]+\]", " ", text)
     cleaned = re.sub(r"\s+", " ", cleaned).strip(" :;,-.")
@@ -144,22 +205,7 @@ class DefaultPolicyGate(PolicyGate):
 
         for label, pattern in _PII_PATTERNS:
             def _sub(match: re.Match[str], label: str = label) -> str:
-                raw = match.group(0)
-                if label == "credit_card":
-                    digits = re.sub(r"\D", "", raw)
-                    if not _luhn_ok(digits):
-                        return raw
-                if label == "aadhaar":
-                    digits = re.sub(r"\D", "", raw)
-                    if len(digits) != 12 or _luhn_ok(digits):
-                        return raw
-                if label == "iban" and len(re.sub(r"\s", "", raw)) < 15:
-                    return raw
-                if label == "steuer_id":
-                    digits = re.sub(r"\D", "", raw)
-                    if len(digits) != 11 or digits.startswith("0"):
-                        return raw
-                return _MASK.format(label=label)
+                return _mask_or_keep(label, match.group(0))
 
             new_text, n = pattern.subn(_sub, redacted)
             if n and new_text != redacted:
@@ -208,22 +254,7 @@ def _scan_labels(text: str) -> list[str]:
     labels: list[str] = []
     for label, pattern in _SECRET_PATTERNS + _PII_PATTERNS:
         def _sub(match: re.Match[str], label: str = label) -> str:
-            raw = match.group(0)
-            if label == "credit_card":
-                digits = re.sub(r"\D", "", raw)
-                if not _luhn_ok(digits):
-                    return raw
-            if label == "aadhaar":
-                digits = re.sub(r"\D", "", raw)
-                if len(digits) != 12 or _luhn_ok(digits):
-                    return raw
-            if label == "iban" and len(re.sub(r"\s", "", raw)) < 15:
-                return raw
-            if label == "steuer_id":
-                digits = re.sub(r"\D", "", raw)
-                if len(digits) != 11 or digits.startswith("0"):
-                    return raw
-            return _MASK.format(label=label)
+            return _mask_or_keep(label, match.group(0))
 
         new_text, n = pattern.subn(_sub, redacted)
         if n and new_text != redacted:
