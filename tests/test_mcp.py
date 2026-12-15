@@ -37,6 +37,8 @@ def test_mcp_tools_keep_recall_forget_audit(tools):
 
     forgotten = json.loads(tools["bhoolo"]("krishy"))
     assert forgotten["memories_deleted"] >= 1
+    assert forgotten["checkpoint"]["requested"] is True
+    assert "completed" in forgotten["checkpoint"]
     empty = json.loads(tools["audit"]("krishy"))
     assert empty["stored_count"] == 0
     assert empty["refused_count"] >= 1

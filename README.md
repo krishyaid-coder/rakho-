@@ -26,7 +26,7 @@ Rakho is the agent's diary with a bouncer at the door:
 1. Check the note. Secret, personal, shady → do not write it down.
 2. If it is safe, keep it, tagged with **whose** notebook it is.
 3. Later, only that person's notes come back.
-4. "Forget me" deletes the pages. Embeddings too.
+4. "Forget me" deletes the pages in the live store. Embeddings too.
 5. You can look: what was kept, what was refused, what is left.
 
 ```mermaid
@@ -41,7 +41,7 @@ flowchart LR
   Agent -->|audit / dekho| DB
 ```
 
-Gate first, embed after. Every note has an `actor_id`. Forget deletes the row, the search index, and the vector.
+Gate first, embed after. Every note has an `actor_id`. Forget deletes the row, the search index, and the vector **in the live store**. Backups, WAL leftovers, and copies already recalled are out of reach. See [docs/forget-limits.md](docs/forget-limits.md).
 
 It is a library, not a server. Any developer can drop it in as their agent's memory. You do not need Sluice. You do not need a vector-DB cluster.
 
@@ -161,7 +161,6 @@ db.close()
 Leave the file on disk (`memory.db`). Then peek from the same terminal. Do not `bhoolo` until you have looked.
 
 ```bash
-python3 test_file.py
 python3 examples/agent.py
 python3 examples/paypal/agent.py
 ```
@@ -202,7 +201,7 @@ print(db.graph("invoice", actor_id="krishy").mermaid)   # paste into GitHub
 rakho --db memory.db --embedder jina nikaalo --actor krishy "order is late"
 ```
 
-`nikaalo` packs hits into a token bag (default 512). If some notes do not fit, it **says so** (`packed 300/512  skipped 2  more=yes`) and prints a cursor. Pass `--cursor` with the **same query** to get the next page. It will not dump leftovers into a different question.
+`nikaalo` packs hits into a token bag (default 512). If some notes do not fit, it **says so** (`packed 300/512  skipped 2  more=yes`) and prints a cursor. Pass `--cursor` with the **same query** to get the next page. It will not dump leftovers into a different question. Shipped from [RFC: nikaalo skipped notes](docs/rfc-nikaalo-budget.md).
 
 ```python
 page = db.nikaalo("invoice", actor_id="krishy", budget=64)
@@ -229,7 +228,9 @@ rakho --db memory.db bhoolo --actor krishy
 rakho --db memory.db dekho --actor krishy
 ```
 
-Empty stored + empty refused means it actually forgot, including the vectors.
+Stored notes should be gone, including vectors. Refusals and a forget event stay so you can prove it. `bhoolo` prints `checkpoint completed` or `checkpoint requested`. Requested is not the same as WAL frames gone.
+
+`forget` is the live store, not a GDPR button. It does not reach backups, snapshots, copies already recalled, or WAL leftovers while a reader is open. Derived notes (`derived_from`) are orphaned the full chain down; `nikaalo` will not serve them, `dekho` still can. The gate is not a trust certificate. Full list: [docs/forget-limits.md](docs/forget-limits.md).
 
 ## Fit guide: Sluice, Rakho, both, or neither
 
@@ -348,7 +349,9 @@ Tools: `keep` / `rakho`, `recall` / `nikaalo`, `forget` / `bhoolo`, `audit` / `d
 ## v0.2
 
 - Default gate is **on** (secrets, obvious PII, injection-shaped content). Gate first, embed after. Aadhaar needs a Verhoeff checksum, so ordinary record IDs are not refused.
-- Forget deletes the row. Notes `derived_from` a forgotten id are orphaned the full chain down (A → B → C), not one hop. `dekho` can still see them. Recall cannot.
+- Forget deletes the row in the live store. Notes `derived_from` a forgotten id are orphaned the full chain down (A → B → C), not one hop. `dekho` can still see them. Recall cannot. Limits: [docs/forget-limits.md](docs/forget-limits.md).
+- After `bhoolo`, Rakho requests `wal_checkpoint(TRUNCATE)` and reports requested vs completed. A busy reader means the window is not closed.
+- `nikaalo` reports skipped notes and pages the same query with `--cursor`. [RFC](docs/rfc-nikaalo-budget.md) shipped.
 - Hindi / German secret phrases, Steuer-ID, and injection-shaped lines are caught in that default gate.
 - Episodes only: raw notes, one owner each. No summaries.
 - Forget is a real delete of notes (row + FTS + vector). Audit shows stored, refused, and an append-only mutation log. Refusals and forget events survive `bhoolo` so you can prove it; they never contain the secret.

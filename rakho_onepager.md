@@ -42,7 +42,7 @@ Commands are a dictionary. The database does not change.
 
 1. **Gate first, embed after.** Default gate is on (secrets, obvious PII, injection-shaped content). Fail closed. No-op exists for tests only.
 2. **Every write needs `actor_id`.** `scope` defaults to `"default"`. Recall cannot cross that boundary.
-3. **Forget is a real delete** (row + FTS + embedding). `forget()` with no target is refused.
+3. **Forget is a real delete of the live store** (row + FTS + embedding). `forget()` with no target is refused. It does not reach backups, WAL leftovers while a reader is open, or copies already recalled. See [docs/forget-limits.md](docs/forget-limits.md).
 4. **Audit shows stored and refused.** Refusals never contain the secret itself — only a mask and a reason.
 5. **Episodes only.** No `kind: summary` until lineage exists.
 
@@ -96,8 +96,9 @@ v1 storage: SQLite + FTS5. Vectors as blobs; cosine in process. Swap the engine 
 
 1. Krishy: "my order is late. password is hunter2" → keep the order, refuse the password.
 2. Recall "order" for Krishy → late order, no password.
-3. Priya has her own note. Forget Krishy → his notes are gone (row + FTS + vector). Refusals and a forget event stay, so `dekho` can prove it. Priya untouched.
+3. Priya has her own note. Forget Krishy → his notes are gone (row + FTS + vector). Refusals and a forget event stay, so `dekho` can prove it. Priya untouched. `bhoolo` reports WAL checkpoint requested vs completed.
 4. `recall` for Krishy is empty. `dekho` shows the skip + the forget event, not the secret.
+5. `nikaalo` says when notes were skipped and pages the same query. See [docs/rfc-nikaalo-budget.md](docs/rfc-nikaalo-budget.md).
 
 Ship when that is boringly reliable.
 

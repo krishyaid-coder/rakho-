@@ -166,6 +166,14 @@ class StorageEngine(ABC):
         """verb -> action"""
         raise NotImplementedError
 
+    def wal_checkpoint(self) -> tuple[int, int, int]:
+        """Ask the engine to fold the WAL. Returns (busy, log_frames, checkpointed).
+
+        busy=1 means a reader still holds old frames (requested, not completed).
+        Engines without a WAL return (0, 0, 0).
+        """
+        return (0, 0, 0)
+
 
 class SQLiteEngine(StorageEngine):
     def __init__(self, path: str | Path) -> None:
@@ -436,6 +444,16 @@ class SQLiteEngine(StorageEngine):
         orphaned = self._orphan_derived(ids)
         self._conn.commit()
         return memories_deleted, refusals_deleted, orphaned, ids
+
+    def wal_checkpoint(self) -> tuple[int, int, int]:
+        """Ask SQLite to fold the WAL. Returns (busy, log_frames, checkpointed).
+
+        busy=1 means a reader still holds the old frames (requested, not completed).
+        """
+        row = self._conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+        if row is None:
+            return (1, 0, 0)
+        return (int(row[0]), int(row[1]), int(row[2]))
 
     def _orphan_derived(self, deleted_ids: list[str]) -> list[str]:
         """Mark every note that depends on a forgotten id, however many hops down."""
