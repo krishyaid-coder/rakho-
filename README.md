@@ -346,6 +346,25 @@ MCP stays on the offline hash embedder by default. A `JINA_API_KEY` or `HF_TOKEN
 
 Tools: `keep` / `rakho`, `recall` / `nikaalo`, `forget` / `bhoolo`, `audit` / `dekho`, `graph`.
 
+## LangGraph store (optional spike)
+
+Rakho can sit in front of a LangGraph `BaseStore` people already use. It is a gate plus receipts, not another database. Actor is `namespace[0]` from auth. Writes go through `batch` / `abatch`. Skip does not write a stub key.
+
+```bash
+pip install "rakho[langgraph]"
+```
+
+```python
+from langgraph.store.memory import InMemoryStore
+from rakho.gated_store import GatedStore
+
+store = GatedStore(InMemoryStore(), sidecar="rakho-gate.db")
+store.put(("krishy", "notes"), "order", {"content": "order is late"})
+store.forget_user("krishy")
+```
+
+Notes and the InMemory spike: [docs/gated-store.md](docs/gated-store.md).
+
 ## v0.2
 
 - Default gate is **on** (secrets, obvious PII, injection-shaped content). Gate first, embed after. Aadhaar needs a Verhoeff checksum, so ordinary record IDs are not refused.

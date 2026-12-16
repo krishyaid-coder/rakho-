@@ -31,9 +31,10 @@ Repository = "https://github.com/krishyaid-coder/rakho-"
 Issues = "https://github.com/krishyaid-coder/rakho-/issues"
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "build>=1.2"]
+dev = ["pytest>=8", "build>=1.2", "langgraph>=0.2"]
 mcp = ["mcp>=1.2"]
 sluice = ["sluice-taint>=0.3"]
+langgraph = ["langgraph>=0.2"]
 
 [project.scripts]
 rakho = "rakho.cli:main"

@@ -153,6 +153,10 @@ class StorageEngine(ABC):
     def has_tombstone(self, *, actor_id: str, fingerprint: str) -> bool:
         raise NotImplementedError
 
+    def clear_tombstones(self, *, actor_id: str) -> int:
+        """Drop tombstone hashes for an actor. Needed for GDPR forget-user."""
+        return 0
+
     @abstractmethod
     def touch(self, ids: Iterable[str]) -> None:
         raise NotImplementedError
@@ -549,6 +553,14 @@ class SQLiteEngine(StorageEngine):
             (actor_id, fingerprint),
         ).fetchone()
         return row is not None
+
+    def clear_tombstones(self, *, actor_id: str) -> int:
+        cur = self._conn.execute(
+            "DELETE FROM tombstones WHERE actor_id = ?",
+            (actor_id,),
+        )
+        self._conn.commit()
+        return cur.rowcount if cur.rowcount != -1 else 0
 
     def touch(self, ids: Iterable[str]) -> None:
         now = utcnow().isoformat()
