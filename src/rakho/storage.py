@@ -5,6 +5,7 @@ import json
 import re
 import sqlite3
 import struct
+import threading
 from abc import ABC, abstractmethod
 from datetime import datetime
 from pathlib import Path
@@ -182,13 +183,28 @@ class StorageEngine(ABC):
 class SQLiteEngine(StorageEngine):
     def __init__(self, path: str | Path) -> None:
         self.path = str(path)
-        self._conn = sqlite3.connect(self.path)
-        self._conn.row_factory = sqlite3.Row
-        self._conn.execute("PRAGMA foreign_keys = ON")
-        self._conn.execute("PRAGMA journal_mode = WAL")
-        self._conn.executescript(SCHEMA)
+        self._local = threading.local()
+        self._all_conns: list[sqlite3.Connection] = []
+        self._all_lock = threading.Lock()
+        # Open the first connection so schema exists before other threads arrive.
+        _ = self._conn
+
+    @property
+    def _conn(self) -> sqlite3.Connection:
+        conn = getattr(self._local, "conn", None)
+        if conn is not None:
+            return conn
+        conn = sqlite3.connect(self.path, check_same_thread=True)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON")
+        conn.execute("PRAGMA journal_mode = WAL")
+        conn.executescript(SCHEMA)
+        self._local.conn = conn
         self._migrate()
-        self._conn.commit()
+        conn.commit()
+        with self._all_lock:
+            self._all_conns.append(conn)
+        return conn
 
     def _migrate(self) -> None:
         cols = {r[1] for r in self._conn.execute("PRAGMA table_info(memories)")}
@@ -202,7 +218,15 @@ class SQLiteEngine(StorageEngine):
             )
 
     def close(self) -> None:
-        self._conn.close()
+        with self._all_lock:
+            conns = list(self._all_conns)
+            self._all_conns.clear()
+        for conn in conns:
+            try:
+                conn.close()
+            except sqlite3.Error:
+                pass
+        self._local.conn = None
 
     def put(self, memory: Memory) -> None:
         blob = None

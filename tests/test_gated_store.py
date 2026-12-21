@@ -1,9 +1,15 @@
 from __future__ import annotations
 
+import asyncio
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+
 import pytest
 
 langgraph = pytest.importorskip("langgraph")
 
+from langgraph.store.base import BaseStore, GetOp, Item, ListNamespacesOp, PutOp, SearchItem, SearchOp
 from langgraph.store.memory import InMemoryStore
 
 from rakho.gated_store import GatedSkip, GatedStore
@@ -79,7 +85,9 @@ def test_on_skip_raise(tmp_path):
             store.put(("krishy",), "x", {"content": "password is hunter2"})
         assert caught.value.reason
         assert store.get(("krishy",), "x") is None
-        assert store.sidecar.dekho(actor_id="krishy").refusals
+        report = store.sidecar.dekho(actor_id="krishy")
+        assert report.refusals == []
+        assert report.mutations == []
     finally:
         store.close()
 
@@ -111,7 +119,7 @@ def test_forget_user_deletes_prefix_and_tombstones(store: GatedStore):
     store.put(("krishy", "prefs"), "theme", {"content": "dark theme please"})
     store.put(("priya", "notes"), "hi", {"content": "prefers email followups"})
     store.put(("krishy", "notes"), "secret", {"content": "password is hunter2"})
-    blob = "password is hunter2"
+    blob = "secret\npassword is hunter2"
     assert store.sidecar.storage.has_tombstone(
         actor_id="krishy", fingerprint=value_fingerprint(blob)
     )
@@ -139,3 +147,148 @@ def test_redact_writes_masked_value(store: GatedStore):
     assert item is not None
     assert "hunter2" not in item.value["content"]
     assert "late" in item.value["content"].lower()
+
+
+def test_sidecar_from_other_threads(store: GatedStore):
+    def worker(i: int) -> None:
+        store.put(("krishy", "t"), f"order-{i}", {"content": f"order {i} is late"})
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(worker, range(8)))
+    extra = threading.Thread(target=worker, args=(99,))
+    extra.start()
+    extra.join()
+    assert store.get(("krishy", "t"), "order-0") is not None
+    assert store.get(("krishy", "t"), "order-99") is not None
+
+
+def test_number_fields_are_scanned(store: GatedStore):
+    store.put(("krishy",), "card", {"card": 4111111111111111})
+    assert store.get(("krishy",), "card") is None
+    store.put(("krishy",), "aadhaar", {"id": 234567890124})
+    assert store.get(("krishy",), "aadhaar") is None
+    assert store.sidecar.dekho(actor_id="krishy").refusals
+
+
+def test_item_key_is_scanned(store: GatedStore):
+    store.put(("krishy",), "user@example.com", {"content": "order is late"})
+    assert store.get(("krishy",), "user@example.com") is None
+    assert store.sidecar.dekho(actor_id="krishy").refusals
+
+
+def test_indexed_fields_are_scanned_even_when_fields_narrow(tmp_path):
+    narrow = GatedStore(
+        InMemoryStore(),
+        sidecar=tmp_path / "idx.db",
+        fields=["content"],
+    )
+    try:
+        narrow.put(
+            ("krishy",),
+            "ok",
+            {"content": "order is late", "debug": "password is hunter2"},
+            index=["debug"],
+        )
+        assert narrow.get(("krishy",), "ok") is None
+    finally:
+        narrow.close()
+
+
+def test_raise_does_not_keep_receipts_for_aborted_batch(tmp_path):
+    store = GatedStore(InMemoryStore(), sidecar=tmp_path / "batch.db", on_skip="raise")
+    try:
+        ops = [
+            PutOp(("krishy",), "ok", {"content": "order is late. password is hunter2"}),
+            PutOp(("krishy",), "bad", {"content": "password is hunter2"}),
+        ]
+        with pytest.raises(GatedSkip):
+            store.batch(ops)
+        assert store.get(("krishy",), "ok") is None
+        assert store.get(("krishy",), "bad") is None
+        report = store.sidecar.dekho(actor_id="krishy")
+        assert report.refusals == []
+        assert report.mutations == []
+    finally:
+        store.close()
+
+
+def test_forget_user_nested_namespace(store: GatedStore):
+    store.put(("krishy", "notes"), "order", {"content": "order is late"})
+    store.put(("krishy", "notes", "deep"), "inner", {"content": "vendor invoice 4000"})
+    result = store.forget_user("krishy")
+    assert result.items_deleted >= 2
+    assert store.get(("krishy", "notes"), "order") is None
+    assert store.get(("krishy", "notes", "deep"), "inner") is None
+
+
+def test_aforget_user(store: GatedStore):
+    store.put(("krishy", "notes"), "order", {"content": "order is late"})
+    store.put(("priya", "notes"), "hi", {"content": "prefers email followups"})
+    result = asyncio.run(store.aforget_user("krishy"))
+    assert result.items_deleted >= 1
+    assert store.get(("krishy", "notes"), "order") is None
+    assert store.get(("priya", "notes"), "hi") is not None
+
+
+class _AsyncOnlyStore(BaseStore):
+    """Stands in for AsyncPostgresStore: sync batch is refused."""
+
+    def __init__(self) -> None:
+        self._data: dict[tuple[tuple[str, ...], str], dict] = {}
+
+    def batch(self, ops):
+        raise RuntimeError(
+            "Synchronous calls to AsyncPostgresStore detected in the main event loop"
+        )
+
+    async def abatch(self, ops):
+        results = []
+        now = datetime.now(timezone.utc)
+        for op in ops:
+            if isinstance(op, GetOp):
+                value = self._data.get((op.namespace, op.key))
+                results.append(
+                    Item(value=value, key=op.key, namespace=op.namespace, created_at=now, updated_at=now)
+                    if value is not None
+                    else None
+                )
+            elif isinstance(op, PutOp):
+                if op.value is None:
+                    self._data.pop((op.namespace, op.key), None)
+                else:
+                    self._data[(op.namespace, op.key)] = dict(op.value)
+                results.append(None)
+            elif isinstance(op, SearchOp):
+                prefix = op.namespace_prefix
+                hits = []
+                for (ns, key), value in self._data.items():
+                    if ns[: len(prefix)] == prefix:
+                        hits.append(
+                            SearchItem(
+                                namespace=ns,
+                                key=key,
+                                value=value,
+                                created_at=now,
+                                updated_at=now,
+                            )
+                        )
+                results.append(hits[op.offset : op.offset + op.limit])
+            elif isinstance(op, ListNamespacesOp):
+                results.append(sorted({ns for ns, _ in self._data}))
+            else:
+                raise ValueError(type(op))
+        return results
+
+
+def test_aforget_user_on_async_only_store(tmp_path):
+    inner = _AsyncOnlyStore()
+    store = GatedStore(inner, sidecar=tmp_path / "async.db")
+    try:
+        asyncio.run(store.aput(("krishy", "notes"), "order", {"content": "order is late"}))
+        with pytest.raises(RuntimeError, match="Synchronous calls"):
+            store.forget_user("krishy")
+        result = asyncio.run(store.aforget_user("krishy"))
+        assert result.items_deleted >= 1
+        assert asyncio.run(store.aget(("krishy", "notes"), "order")) is None
+    finally:
+        store.close()

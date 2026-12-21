@@ -2,16 +2,17 @@
 
 Rakho as a gate in front of a store people already use. Not a second memory database.
 
-Robert's notes from 16 Dec 2026 are the contract. This spike is `GatedStore(InMemoryStore())`. Postgres is the same wrapper later.
+This spike is `GatedStore(InMemoryStore())`. The same wrapper around `AsyncPostgresStore` is `generate_postgres_store` (`DATABASE_URL`, optional `RAKHO_SIDECAR`). TTL sweep stays on Postgres. Receipts stay in SQLite until they move into a table next to it.
 
 ## What it does
 
 - Subclasses LangGraph `BaseStore` and implements **only** `batch` / `abatch`. `put`, `get`, `search`, `delete` all route through those. A delete is `PutOp(value=None)` and is not inspected.
-- `index` and `ttl` on `PutOp` pass through. Inner store keeps TTL cleanup. On LangSmith Deployment a custom store **replaces** the built-in Postgres store, so wrap `AsyncPostgresStore` (or whatever you construct) rather than dropping TTL on the floor.
+- `index` and `ttl` on `PutOp` pass through. Inner store keeps TTL cleanup. On LangSmith Deployment a custom store **replaces** the built-in Postgres store, so wrap `AsyncPostgresStore` rather than dropping TTL on the floor.
 - **Actor is `namespace[0]`**. It must come from authentication (`@auth.on.store`), not from the agent body. This wrapper does not invent identity.
-- Values are messy dicts (LangMem nests `content`). Default: scan **all string fields**, nested. Optional `fields=["content"]` to narrow.
-- On skip: **no write**, refusal + mutation in the SQLite sidecar, skip attached to the LangSmith trace when a run tree exists. `on_skip="raise"` for tests. No stub keys (they would show up in search).
-- GDPR: `store.delete(ns, key)` for a correction. `store.forget_user(actor_id)` for erasure: `list_namespaces(prefix=(actor,))` plus paginated deletes. Tombstone hashes for that actor are cleared (they can count as personal data after erasure). Masked refusals stay so you can prove the skip.
+- Values are messy dicts (LangMem nests `content`). Default: scan **all strings and numbers**, nested. The item **key** is scanned too (an email as a key is not stored). Optional `fields=["content"]` narrows the value, but **indexed fields are always scanned** so they cannot reach the embedder unchecked.
+- On skip: **no write**. Receipts (refusal + mutation + tombstone) are written **after** the inner batch succeeds, so `on_skip="raise"` does not leave receipts for puts that never landed. Skip is attached to the LangSmith trace when a run tree exists. No stub keys.
+- GDPR: `store.delete(ns, key)` for a correction. `forget_user` / `aforget_user` for erasure: paginated prefix delete under `(actor,)`. Use the async twin on `AsyncPostgresStore`. Tombstone hashes for that actor are cleared. Masked refusals stay.
+- Sidecar SQLite: **one connection per thread**. Sync nodes under `ainvoke` (and parallel sync nodes under `invoke`) do not hit "SQLite objects created in a thread can only be used in that same thread". Async paths run sidecar work in `asyncio.to_thread` so the event loop is not blocked on SQLite.
 - Gate is pluggable (`DefaultPolicyGate` today, Sluice later). **No NER in this cut.**
 
 ## Install
@@ -38,7 +39,15 @@ LangSmith Deployment (`langgraph.json`, alpha):
 }
 ```
 
-That path is the InMemory spike. Production should yield `GatedStore(AsyncPostgresStore(...))` so TTL sweep stays on Postgres. Sidecar SQLite is for the spike; a reserved namespace or a table in their Postgres avoids a second database across replicas.
+InMemory spike. For Postgres (TTL stays on the inner store):
+
+```json
+{
+  "store": { "path": "rakho.gated_store:generate_postgres_store" }
+}
+```
+
+Set `DATABASE_URL`. Optional `RAKHO_SIDECAR` (default `rakho-gate.db`). A reserved namespace or a table in their Postgres still avoids a second database across replicas.
 
 ## Out of this spike
 

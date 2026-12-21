@@ -53,7 +53,13 @@ def __getattr__(name: str):
         from rakho.sluice_gate import SluiceGate
 
         return SluiceGate
-    if name in {"GatedStore", "GatedSkip", "ForgetUserResult", "generate_store"}:
+    if name in {
+        "GatedStore",
+        "GatedSkip",
+        "ForgetUserResult",
+        "generate_store",
+        "generate_postgres_store",
+    }:
         from rakho import gated_store
 
         return getattr(gated_store, name)
