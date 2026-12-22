@@ -23,6 +23,11 @@ def test_checkpoint_completed_when_idle(db: Rakho):
     assert result.checkpoint_busy == 0
     assert result.checkpoint_completed is True
     assert db.recall("order", actor_id="krishy") == []
+    assert result.receipt is not None
+    assert result.receipt.request_id
+    saved = db.storage.get_forget_receipt(result.receipt.request_id)
+    assert saved is not None
+    assert saved.status in {"complete", "incomplete"}
 
 
 def test_checkpoint_reports_busy_with_open_reader(tmp_path):

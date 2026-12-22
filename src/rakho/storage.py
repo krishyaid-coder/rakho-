@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from rakho.embeddings import cosine
-from rakho.models import Memory, Mutation, Refusal, utcnow
+from rakho.models import ForgetReceipt, Memory, Mutation, Refusal, utcnow
 
 SCORE_FLOOR = 0.05
 
@@ -86,6 +86,15 @@ CREATE TABLE IF NOT EXISTS tombstones (
     created_at TEXT NOT NULL,
     PRIMARY KEY (actor_id, fingerprint)
 );
+
+CREATE TABLE IF NOT EXISTS forget_receipts (
+    request_id TEXT PRIMARY KEY,
+    actor_id TEXT NOT NULL,
+    status TEXT NOT NULL,
+    payload TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_forget_receipts_actor ON forget_receipts(actor_id, created_at);
 """
 
 
@@ -96,6 +105,23 @@ def value_fingerprint(text: str) -> str:
 
 def _parse_ts(value: str) -> datetime:
     return datetime.fromisoformat(value)
+
+
+def _receipt_from_payload(payload: str) -> ForgetReceipt:
+    data = json.loads(payload or "{}")
+    created = data.get("created_at")
+    return ForgetReceipt(
+        request_id=data.get("request_id") or "",
+        actor_id=data.get("actor_id") or "",
+        status=data.get("status") or "pending",
+        deleted=int(data.get("deleted") or 0),
+        verified=int(data.get("verified") or 0),
+        matched=bool(data.get("matched")),
+        places=dict(data.get("places") or {}),
+        namespaces=list(data.get("namespaces") or []),
+        note=data.get("note") or "",
+        created_at=_parse_ts(created) if created else utcnow(),
+    )
 
 
 class StorageEngine(ABC):
@@ -158,6 +184,12 @@ class StorageEngine(ABC):
         """Drop tombstone hashes for an actor. Needed for GDPR forget-user."""
         return 0
 
+    def put_forget_receipt(self, receipt: ForgetReceipt) -> None:
+        return None
+
+    def get_forget_receipt(self, request_id: str) -> ForgetReceipt | None:
+        return None
+
     @abstractmethod
     def touch(self, ids: Iterable[str]) -> None:
         raise NotImplementedError
@@ -216,6 +248,20 @@ class SQLiteEngine(StorageEngine):
             self._conn.execute(
                 "ALTER TABLE memories ADD COLUMN trust TEXT NOT NULL DEFAULT 'trusted'"
             )
+        self._conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS forget_receipts (
+                request_id TEXT PRIMARY KEY,
+                actor_id TEXT NOT NULL,
+                status TEXT NOT NULL,
+                payload TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        self._conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_forget_receipts_actor ON forget_receipts(actor_id, created_at)"
+        )
 
     def close(self) -> None:
         with self._all_lock:
@@ -585,6 +631,35 @@ class SQLiteEngine(StorageEngine):
         )
         self._conn.commit()
         return cur.rowcount if cur.rowcount != -1 else 0
+
+    def put_forget_receipt(self, receipt: ForgetReceipt) -> None:
+        payload = json.dumps(receipt.to_operator_dict(), ensure_ascii=False)
+        self._conn.execute(
+            """
+            INSERT INTO forget_receipts (request_id, actor_id, status, payload, created_at)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(request_id) DO UPDATE SET
+                status = excluded.status,
+                payload = excluded.payload
+            """,
+            (
+                receipt.request_id,
+                receipt.actor_id,
+                receipt.status,
+                payload,
+                receipt.created_at.isoformat(),
+            ),
+        )
+        self._conn.commit()
+
+    def get_forget_receipt(self, request_id: str) -> ForgetReceipt | None:
+        row = self._conn.execute(
+            "SELECT payload FROM forget_receipts WHERE request_id = ?",
+            (request_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        return _receipt_from_payload(row["payload"])
 
     def touch(self, ids: Iterable[str]) -> None:
         now = utcnow().isoformat()

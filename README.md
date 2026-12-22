@@ -360,11 +360,12 @@ from rakho.gated_store import GatedStore
 
 store = GatedStore(InMemoryStore(), sidecar="rakho-gate.db")
 store.put(("krishy", "notes"), "order", {"content": "order is late"})
-store.forget_user("krishy")           # sync inner stores
-await store.aforget_user("krishy")    # AsyncPostgresStore / event loop
+result = store.forget_user("krishy")           # sync inner stores
+await store.aforget_user("krishy")             # AsyncPostgresStore / event loop
+print(result.receipt.to_public_dict())         # request id + counts, not a legal proof
 ```
 
-Sidecar SQLite uses one connection per thread so sync nodes under `ainvoke` do not crash. Receipts are written after the inner batch succeeds. Scan includes numbers, the item key, and whatever the index embeds. Notes: [docs/gated-store.md](docs/gated-store.md).
+Sidecar SQLite uses one connection per thread. Deployment (`rakho[postgres]`) keeps receipts in a Postgres table on `DATABASE_URL`. `forget_user` writes a pending receipt first, then deletes a page at a time. Notes: [docs/gated-store.md](docs/gated-store.md).
 
 ## v0.2
 

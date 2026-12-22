@@ -13,6 +13,7 @@ from rakho.graph import build_ascii, build_mermaid, forgotten_ids_from
 from rakho.models import (
     AuditReport,
     Decision,
+    ForgetReceipt,
     ForgetResult,
     GraphReport,
     KeepResult,
@@ -222,13 +223,24 @@ class Rakho:
             raise ValueError(
                 "forget() needs actor_id, session_id, or id — refusing to wipe the whole store"
             )
+        log_actor = actor_id or "unknown"
+        receipt = ForgetReceipt(
+            actor_id=log_actor,
+            status="pending",
+            places={
+                "store": "pending",
+                "checkpointer": "out_of_scope",
+                "traces": "out_of_scope",
+                "backups": "out_of_scope",
+            },
+        )
+        self.storage.put_forget_receipt(receipt)
         memories_deleted, refusals_deleted, orphaned, deleted_ids = self.storage.delete(
             actor_id=actor_id,
             scope=scope,
             session_id=session_id,
             id=id,
         )
-        log_actor = actor_id or "unknown"
         if orphaned:
             for target in orphaned:
                 self.storage.put_mutation(
@@ -250,10 +262,34 @@ class Rakho:
                     "memories_orphaned": len(orphaned),
                     "deleted_ids": deleted_ids,
                     "filter": {"actor_id": actor_id, "session_id": session_id, "id": id},
+                    "request_id": receipt.request_id,
                 },
             )
         )
         busy, log_frames, checkpointed = self.storage.wal_checkpoint()
+        leftover: list = []
+        if actor_id and not id and not session_id:
+            leftover = [
+                m
+                for m in self.storage.list_memories(actor_id=log_actor, scope=scope)
+                if m.trust != "orphaned"
+            ]
+        verified = memories_deleted if not leftover else 0
+        if memories_deleted == 0:
+            receipt.status = "nothing_matched"
+            receipt.places["store"] = "nothing_matched"
+        elif leftover:
+            receipt.status = "incomplete"
+            receipt.places["store"] = "incomplete"
+        else:
+            receipt.status = "complete"
+            receipt.places["store"] = "verified" if checkpointed or busy == 0 else "deleted"
+        if busy != 0:
+            receipt.places["wal"] = "incomplete"
+        receipt.deleted = memories_deleted
+        receipt.verified = verified
+        receipt.matched = memories_deleted > 0
+        self.storage.put_forget_receipt(receipt)
         return ForgetResult(
             memories_deleted=memories_deleted,
             refusals_deleted=refusals_deleted,
@@ -263,6 +299,7 @@ class Rakho:
             checkpoint_busy=busy,
             checkpoint_log=log_frames,
             checkpoint_checkpointed=checkpointed,
+            receipt=receipt,
         )
 
     def audit(self, *, actor_id: str, scope: str | None = None) -> AuditReport:

@@ -86,8 +86,8 @@ def test_on_skip_raise(tmp_path):
         assert caught.value.reason
         assert store.get(("krishy",), "x") is None
         report = store.sidecar.dekho(actor_id="krishy")
-        assert report.refusals == []
-        assert report.mutations == []
+        assert report.refusals
+        assert any(m.op == "skip" for m in report.mutations)
     finally:
         store.close()
 
@@ -119,13 +119,19 @@ def test_forget_user_deletes_prefix_and_tombstones(store: GatedStore):
     store.put(("krishy", "prefs"), "theme", {"content": "dark theme please"})
     store.put(("priya", "notes"), "hi", {"content": "prefers email followups"})
     store.put(("krishy", "notes"), "secret", {"content": "password is hunter2"})
-    blob = "secret\npassword is hunter2"
+    blob = "password is hunter2"
     assert store.sidecar.storage.has_tombstone(
         actor_id="krishy", fingerprint=value_fingerprint(blob)
     )
 
     result = store.forget_user("krishy")
     assert result.items_deleted >= 2
+    assert result.receipt is not None
+    assert result.receipt.request_id
+    assert result.receipt.matched is True
+    assert result.receipt.places["checkpointer"] == "out_of_scope"
+    assert result.receipt.places["traces"] == "out_of_scope"
+    assert result.receipt.places["backups"] == "out_of_scope"
     assert store.get(("krishy", "notes"), "order") is None
     assert store.get(("krishy", "prefs"), "theme") is None
     assert store.get(("priya", "notes"), "hi") is not None
@@ -206,8 +212,9 @@ def test_raise_does_not_keep_receipts_for_aborted_batch(tmp_path):
         assert store.get(("krishy",), "ok") is None
         assert store.get(("krishy",), "bad") is None
         report = store.sidecar.dekho(actor_id="krishy")
-        assert report.refusals == []
-        assert report.mutations == []
+        assert report.refusals
+        assert any(m.op == "skip" for m in report.mutations)
+        assert not any(m.op == "redact" for m in report.mutations)
     finally:
         store.close()
 
@@ -278,6 +285,63 @@ class _AsyncOnlyStore(BaseStore):
             else:
                 raise ValueError(type(op))
         return results
+
+
+def test_tombstone_is_content_only_not_key(store: GatedStore):
+    store.put(("krishy",), "first-key", {"content": "password is hunter2"})
+    store.put(("krishy",), "other-key", {"content": "password is hunter2"})
+    assert store.get(("krishy",), "first-key") is None
+    assert store.get(("krishy",), "other-key") is None
+
+
+def test_email_key_does_not_tombstone_clean_content(store: GatedStore):
+    store.put(("krishy",), "user@example.com", {"content": "order is late"})
+    store.put(("krishy",), "order", {"content": "order is late"})
+    assert store.get(("krishy",), "order") is not None
+
+
+def test_wildcard_index_path_is_scanned(tmp_path):
+    store = GatedStore(
+        InMemoryStore(),
+        sidecar=tmp_path / "wild.db",
+        fields=["title"],
+    )
+    try:
+        store.put(
+            ("krishy",),
+            "doc",
+            {
+                "title": "shipping note",
+                "sections": [{"text": "write me at user@example.com"}],
+            },
+            index=["sections[*].text"],
+        )
+        assert store.get(("krishy",), "doc") is None
+    finally:
+        store.close()
+
+
+def test_forget_user_langmem_namespace(store: GatedStore):
+    store.put(("memories", "krishy"), "note", {"content": "order is late"})
+    store.put(("memories", "priya"), "note", {"content": "prefers email followups"})
+    result = store.forget_user("krishy")
+    assert result.items_deleted >= 1
+    assert store.get(("memories", "krishy"), "note") is None
+    assert store.get(("memories", "priya"), "note") is not None
+    assert result.receipt is not None
+    assert result.receipt.matched is True
+
+
+def test_forget_user_nothing_matched(store: GatedStore):
+    result = store.forget_user("nobody")
+    assert result.items_deleted == 0
+    assert result.receipt is not None
+    assert result.receipt.status == "nothing_matched"
+    assert result.receipt.matched is False
+    assert result.receipt.places["store"] == "nothing_matched"
+    saved = store.sidecar.storage.get_forget_receipt(result.receipt.request_id)
+    assert saved is not None
+    assert saved.status == "nothing_matched"
 
 
 def test_aforget_user_on_async_only_store(tmp_path):

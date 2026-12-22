@@ -1,14 +1,12 @@
-"""LangGraph BaseStore wrapper: gate every PutOp, receipts in a Rakho sidecar.
+"""LangGraph BaseStore wrapper: gate every PutOp, receipts in a sidecar.
 
-Hook batch/abatch only. put/get/search/delete route through those. A delete is
-PutOp(value=None) and is not inspected. index and ttl pass through untouched.
+Hook batch/abatch only. Deletes are PutOp(value=None). index and ttl pass through.
 
-Actor is namespace[0]. That value must come from auth (@auth.on.store), not
-from whatever the agent writes. This wrapper does not invent identity.
+Actor is namespace[0], or namespace[1] when the layout is LangMem
+("memories", user_id). That value must come from auth, not the agent body.
 
-Spike sidecar is SQLite with one connection per thread. Production receipts
-belong in a table next to AsyncPostgresStore. NER is not in this cut: the
-gate is pluggable.
+SQLite sidecar is for local/dev. generate_postgres_store writes receipts to a
+Postgres table on DATABASE_URL so replicas share them. NER is not in this cut.
 """
 
 from __future__ import annotations
@@ -22,16 +20,17 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
-from langgraph.store.base import BaseStore, PutOp
+from langgraph.store.base import BaseStore, PutOp, get_text_at_path
 from langgraph.store.memory import InMemoryStore
 
 from rakho.gate import PolicyGate, mask_preview
-from rakho.models import Decision, Mutation, Refusal
+from rakho.models import Decision, ForgetReceipt, Mutation, Refusal
 from rakho.storage import value_fingerprint
 from rakho.store import Rakho, coerce_gate
 
 OnSkip = Literal["drop", "raise"]
 KEY_PATH = "__key__"
+LANGMEM_ROOT = "memories"
 
 
 class GatedSkip(RuntimeError):
@@ -51,6 +50,7 @@ class ForgetUserResult:
     items_deleted: int
     tombstones_cleared: int
     sidecar: Any = None
+    receipt: ForgetReceipt | None = None
 
 
 @dataclass
@@ -60,6 +60,8 @@ class _Receipt:
     op: PutOp
     decision: Decision | None = None
     blob: str = ""
+    content_blob: str = ""
+    tombstone: bool = True
     labels: list[str] = field(default_factory=list)
     reasons: list[str] = field(default_factory=list)
 
@@ -80,7 +82,7 @@ class GatedStore(BaseStore):
         self,
         inner: BaseStore,
         *,
-        sidecar: str | Path | Rakho = "rakho-gate.db",
+        sidecar: str | Path | Rakho | Any = "rakho-gate.db",
         gate: PolicyGate | str | None = None,
         fields: list[str] | None = None,
         on_skip: OnSkip = "drop",
@@ -93,14 +95,17 @@ class GatedStore(BaseStore):
         self.fields = fields
         self.on_skip = on_skip
         self.require_actor = require_actor
-        self.sidecar = sidecar if isinstance(sidecar, Rakho) else Rakho(sidecar)
-        # Inner store owns TTL sweep. Copy the flags so BaseStore.put allows ttl.
+        if hasattr(sidecar, "storage") and hasattr(sidecar, "forget"):
+            self.sidecar = sidecar
+        else:
+            self.sidecar = Rakho(sidecar)
         self.supports_ttl = bool(getattr(inner, "supports_ttl", False))
         self.ttl_config = getattr(inner, "ttl_config", None)
 
     def batch(self, ops: Iterable[Any]) -> list[Any]:
         prepared = self._prepare(list(ops))
         if prepared.error:
+            self._commit_receipts(prepared.receipts)
             raise prepared.error
         if prepared.forwarded:
             inner_results = self.inner.batch(prepared.forwarded)
@@ -113,6 +118,7 @@ class GatedStore(BaseStore):
         ops_list = list(ops)
         prepared = await asyncio.to_thread(self._prepare, ops_list)
         if prepared.error:
+            await asyncio.to_thread(self._commit_receipts, prepared.receipts)
             raise prepared.error
         if prepared.forwarded:
             inner_results = await self.inner.abatch(prepared.forwarded)
@@ -122,45 +128,62 @@ class GatedStore(BaseStore):
         return prepared.results
 
     def forget_user(self, actor_id: str, *, page_size: int = 100) -> ForgetUserResult:
-        """GDPR-style erasure. Per-key delete is store.delete. This is the prefix wipe.
-
-        BaseStore has no prefix delete, so paginated search+delete under (actor,).
-        Tombstone hashes for that actor are dropped; they can count as personal
-        data after erasure. Masked refusals stay.
-        """
         actor_id = _require_forget_actor(actor_id)
-        namespaces = _list_all_namespaces(self.inner, prefix=(actor_id,), page_size=page_size)
-        deleted = _delete_prefix(self.inner, (actor_id,), page_size=page_size)
-        return self._sidecar_forget(actor_id, deleted, len(namespaces))
+        prefixes = _forget_prefixes(self.inner, actor_id, page_size=page_size)
+        receipt = _pending_receipt(actor_id, prefixes)
+        self.sidecar.storage.put_forget_receipt(receipt)
+        deleted = 0
+        for prefix in prefixes:
+            deleted += _delete_prefix_pages(self.inner, prefix, page_size=page_size)
+        leftover = _count_remaining(self.inner, prefixes)
+        _finalize_receipt(receipt, deleted=deleted, leftover=leftover)
+        self.sidecar.storage.put_forget_receipt(receipt)
+        return self._after_forget(actor_id, receipt, prefixes)
 
     async def aforget_user(self, actor_id: str, *, page_size: int = 100) -> ForgetUserResult:
-        """Async twin of forget_user for AsyncPostgresStore / the event loop."""
         actor_id = _require_forget_actor(actor_id)
-        namespaces = await _alist_all_namespaces(self.inner, prefix=(actor_id,), page_size=page_size)
-        deleted = await _adelete_prefix(self.inner, (actor_id,), page_size=page_size)
-        return await asyncio.to_thread(self._sidecar_forget, actor_id, deleted, len(namespaces))
+        prefixes = await _aforget_prefixes(self.inner, actor_id, page_size=page_size)
+        receipt = _pending_receipt(actor_id, prefixes)
+        await asyncio.to_thread(self.sidecar.storage.put_forget_receipt, receipt)
+        deleted = 0
+        for prefix in prefixes:
+            deleted += await _adelete_prefix_pages(self.inner, prefix, page_size=page_size)
+        leftover = await _acount_remaining(self.inner, prefixes)
+        _finalize_receipt(receipt, deleted=deleted, leftover=leftover)
+        await asyncio.to_thread(self.sidecar.storage.put_forget_receipt, receipt)
+        return await asyncio.to_thread(self._after_forget, actor_id, receipt, prefixes)
 
     def close(self) -> None:
-        self.sidecar.close()
-        closer = getattr(self.inner, "close", None)
+        closer = getattr(self.sidecar, "close", None)
         if callable(closer):
             closer()
+        inner_close = getattr(self.inner, "close", None)
+        if callable(inner_close):
+            inner_close()
 
-    def _sidecar_forget(self, actor_id: str, deleted: int, namespaces: int) -> ForgetUserResult:
+    def _after_forget(
+        self, actor_id: str, receipt: ForgetReceipt, prefixes: list[tuple[str, ...]]
+    ) -> ForgetUserResult:
         sidecar_result = self.sidecar.forget(actor_id=actor_id)
         tombstones = self.sidecar.storage.clear_tombstones(actor_id=actor_id)
         self.sidecar.storage.put_mutation(
             Mutation(
                 op="forget",
                 actor_id=actor_id,
-                detail={"kind": "forget_user", "items_deleted": deleted, "namespaces": namespaces},
+                detail={
+                    "kind": "forget_user",
+                    "request_id": receipt.request_id,
+                    "items_deleted": receipt.deleted,
+                    "namespaces": [str(p) for p in prefixes],
+                },
             )
         )
         return ForgetUserResult(
-            namespaces=namespaces,
-            items_deleted=deleted,
+            namespaces=len(prefixes),
+            items_deleted=receipt.deleted,
             tombstones_cleared=tombstones,
             sidecar=sidecar_result,
+            receipt=receipt,
         )
 
     def _prepare(self, ops: list[Any]) -> _Prepared:
@@ -172,7 +195,8 @@ class GatedStore(BaseStore):
             if isinstance(op, PutOp) and op.value is not None:
                 gated, receipt, error = self._inspect_put(op)
                 if error:
-                    return _Prepared([], results, [], [], error)
+                    skip = [receipt] if receipt and receipt.kind == "skip" else []
+                    return _Prepared([], results, [], skip, error)
                 if receipt:
                     receipts.append(receipt)
                 if gated is None:
@@ -187,15 +211,25 @@ class GatedStore(BaseStore):
     def _inspect_put(self, op: PutOp) -> tuple[PutOp | None, _Receipt | None, GatedSkip | None]:
         actor_id = _actor_from_namespace(op.namespace, require=self.require_actor)
         scanned = list(self._texts_to_scan(op))
+        content_blob = "\n".join(text for path, text in scanned if path != KEY_PATH)
         blob = "\n".join(text for _, text in scanned)
         if not blob.strip():
             return op, None, None
 
-        fp = value_fingerprint(blob)
-        if self.sidecar.storage.has_tombstone(actor_id=actor_id, fingerprint=fp):
+        fp = value_fingerprint(content_blob) if content_blob.strip() else ""
+        if fp and self.sidecar.storage.has_tombstone(actor_id=actor_id, fingerprint=fp):
             decision = Decision(action="skip", content="", reason="tombstone", labels=["tombstone"])
-            return None, _Receipt("skip", actor_id, op, decision=decision, blob=blob), self._maybe_raise(
-                actor_id, op, decision
+            return (
+                None,
+                _Receipt(
+                    "skip",
+                    actor_id,
+                    op,
+                    decision=decision,
+                    blob=blob,
+                    content_blob=content_blob,
+                ),
+                self._maybe_raise(actor_id, op, decision),
             )
 
         rewritten = copy.deepcopy(dict(op.value))
@@ -204,17 +238,47 @@ class GatedStore(BaseStore):
         any_redact = False
         for path, text in scanned:
             decision = self.gate.inspect(text, {"actor_id": actor_id, "key": op.key})
-            if decision.action == "skip" or (path == KEY_PATH and decision.action != "store"):
+            key_bad = path == KEY_PATH and decision.action != "store"
+            if decision.action == "skip" or key_bad:
                 skip = decision if decision.action == "skip" else Decision(
                     action="skip",
                     content="",
                     reason=decision.reason or "key_not_clean",
                     labels=list(decision.labels) or ["key"],
                 )
-                return None, _Receipt("skip", actor_id, op, decision=skip, blob=blob), self._maybe_raise(
-                    actor_id, op, skip
+                return (
+                    None,
+                    _Receipt(
+                        "skip",
+                        actor_id,
+                        op,
+                        decision=skip,
+                        blob=blob,
+                        content_blob=content_blob,
+                        tombstone=not key_bad,
+                    ),
+                    self._maybe_raise(actor_id, op, skip),
                 )
             if decision.action == "redact":
+                if "*" in path or path.endswith("]") or "#" in path:
+                    skip = Decision(
+                        action="skip",
+                        content="",
+                        reason=decision.reason or "indexed_path_not_clean",
+                        labels=list(decision.labels),
+                    )
+                    return (
+                        None,
+                        _Receipt(
+                            "skip",
+                            actor_id,
+                            op,
+                            decision=skip,
+                            blob=blob,
+                            content_blob=content_blob,
+                        ),
+                        self._maybe_raise(actor_id, op, skip),
+                    )
                 _set_path(rewritten, path, decision.content)
                 any_redact = True
                 labels.extend(decision.labels)
@@ -222,14 +286,11 @@ class GatedStore(BaseStore):
                     reasons.append(decision.reason)
 
         if any_redact:
-            receipt = _Receipt(
-                "redact",
-                actor_id,
-                op,
-                labels=list(dict.fromkeys(labels)),
-                reasons=reasons,
+            return (
+                op._replace(value=rewritten),
+                _Receipt("redact", actor_id, op, labels=list(dict.fromkeys(labels)), reasons=reasons),
+                None,
             )
-            return op._replace(value=rewritten), receipt, None
         return op, None, None
 
     def _maybe_raise(self, actor_id: str, op: PutOp, decision: Decision) -> GatedSkip | None:
@@ -266,12 +327,13 @@ class GatedStore(BaseStore):
             preview=mask_preview(receipt.blob, decision),
         )
         self.sidecar.storage.put_refusal(refusal)
-        self.sidecar.storage.put_tombstone(
-            actor_id=receipt.actor_id,
-            fingerprint=value_fingerprint(receipt.blob),
-            reason=decision.reason,
-            labels=list(decision.labels),
-        )
+        if receipt.tombstone and receipt.content_blob.strip():
+            self.sidecar.storage.put_tombstone(
+                actor_id=receipt.actor_id,
+                fingerprint=value_fingerprint(receipt.content_blob),
+                reason=decision.reason,
+                labels=list(decision.labels),
+            )
         self.sidecar.storage.put_mutation(
             Mutation(
                 op="skip",
@@ -304,19 +366,10 @@ class GatedStore(BaseStore):
             if path and path not in paths:
                 paths.append(path)
         for field_path in paths:
-            found = _get_path(value, field_path)
-            if found is None:
-                continue
-            if _is_scalar(found):
-                item = (field_path, _as_text(found))
-                if item[1].strip() and item not in seen:
+            for item in _texts_at_path(value, field_path):
+                if item not in seen:
                     seen.add(item)
                     yield item
-            else:
-                for item in _walk_scalars(found, prefix=field_path):
-                    if item not in seen:
-                        seen.add(item)
-                        yield item
 
 
 def _require_forget_actor(actor_id: str) -> str:
@@ -327,10 +380,14 @@ def _require_forget_actor(actor_id: str) -> str:
 
 
 def _actor_from_namespace(namespace: tuple[str, ...], *, require: bool) -> str:
-    actor = namespace[0] if namespace else ""
+    if len(namespace) >= 2 and namespace[0] == LANGMEM_ROOT:
+        actor = namespace[1]
+    else:
+        actor = namespace[0] if namespace else ""
     if require and not actor:
         raise ValueError(
-            "namespace[0] must be the authenticated actor_id. "
+            "namespace must carry the authenticated actor_id "
+            "(namespace[0], or namespace[1] for LangMem ('memories', user_id)). "
             "Set it in @auth.on.store, not from the agent body."
         )
     return actor or "unknown"
@@ -370,7 +427,6 @@ def _walk_scalars(obj: Any, prefix: str = "") -> Iterable[tuple[str, str]]:
 
 
 def _index_fields(op: PutOp, inner: Any) -> list[str]:
-    """Field paths the inner store will embed. '$' means the whole item."""
     if op.index is False:
         return []
     if isinstance(op.index, list):
@@ -384,6 +440,24 @@ def _index_fields(op: PutOp, inner: Any) -> list[str]:
     return list(fields)
 
 
+def _texts_at_path(value: Mapping[str, Any], field_path: str) -> Iterable[tuple[str, str]]:
+    if field_path == "$" or any(ch in field_path for ch in "[*{") or "[*]" in field_path:
+        texts = get_text_at_path(dict(value), field_path)
+        for i, text in enumerate(texts):
+            if str(text).strip():
+                yield f"{field_path}#{i}", str(text)
+        return
+    found = _get_path(value, field_path)
+    if found is None:
+        return
+    if _is_scalar(found):
+        text = _as_text(found)
+        if text.strip():
+            yield field_path, text
+        return
+    yield from _walk_scalars(found, prefix=field_path)
+
+
 def _get_path(obj: Any, path: str) -> Any:
     cur = obj
     for part in path.split("."):
@@ -394,7 +468,7 @@ def _get_path(obj: Any, path: str) -> Any:
 
 
 def _set_path(obj: dict[str, Any], path: str, value: Any) -> None:
-    if path == KEY_PATH:
+    if path == KEY_PATH or "#" in path:
         return
     parts = [p for p in path.replace("]", "").replace("[", ".").split(".") if p]
     cur: Any = obj
@@ -413,60 +487,99 @@ def _set_path(obj: dict[str, Any], path: str, value: Any) -> None:
         cur[last] = value
 
 
-def _list_all_namespaces(store: Any, *, prefix: tuple[str, ...], page_size: int) -> list[tuple[str, ...]]:
-    out: list[tuple[str, ...]] = []
-    offset = 0
-    while True:
-        batch = store.list_namespaces(prefix=prefix, limit=page_size, offset=offset)
-        if not batch:
-            break
-        out.extend(batch)
-        if len(batch) < page_size:
-            break
-        offset += page_size
-    return out
+def _forget_prefixes(store: Any, actor_id: str, *, page_size: int) -> list[tuple[str, ...]]:
+    prefixes: list[tuple[str, ...]] = [(actor_id,), (LANGMEM_ROOT, actor_id)]
+    try:
+        extra = store.list_namespaces(suffix=(actor_id,), limit=page_size) or []
+    except Exception:
+        extra = []
+    for ns in extra:
+        if ns and ns not in prefixes:
+            prefixes.append(tuple(ns))
+    return prefixes
 
 
-async def _alist_all_namespaces(store: Any, *, prefix: tuple[str, ...], page_size: int) -> list[tuple[str, ...]]:
-    out: list[tuple[str, ...]] = []
-    offset = 0
-    while True:
-        batch = await store.alist_namespaces(prefix=prefix, limit=page_size, offset=offset)
-        if not batch:
-            break
-        out.extend(batch)
-        if len(batch) < page_size:
-            break
-        offset += page_size
-    return out
+async def _aforget_prefixes(store: Any, actor_id: str, *, page_size: int) -> list[tuple[str, ...]]:
+    prefixes: list[tuple[str, ...]] = [(actor_id,), (LANGMEM_ROOT, actor_id)]
+    try:
+        extra = await store.alist_namespaces(suffix=(actor_id,), limit=page_size) or []
+    except Exception:
+        extra = []
+    for ns in extra:
+        if ns and ns not in prefixes:
+            prefixes.append(tuple(ns))
+    return prefixes
 
 
-def _delete_prefix(store: Any, prefix: tuple[str, ...], *, page_size: int) -> int:
+def _pending_receipt(actor_id: str, prefixes: list[tuple[str, ...]]) -> ForgetReceipt:
+    return ForgetReceipt(
+        actor_id=actor_id,
+        status="pending",
+        namespaces=[repr(p) for p in prefixes],
+        places={
+            "store": "pending",
+            "checkpointer": "out_of_scope",
+            "traces": "out_of_scope",
+            "backups": "out_of_scope",
+        },
+    )
+
+
+def _finalize_receipt(receipt: ForgetReceipt, *, deleted: int, leftover: int) -> None:
+    receipt.deleted = deleted
+    receipt.matched = deleted > 0
+    if deleted == 0:
+        receipt.status = "nothing_matched"
+        receipt.verified = 0
+        receipt.places["store"] = "nothing_matched"
+    elif leftover:
+        receipt.status = "incomplete"
+        receipt.verified = 0
+        receipt.places["store"] = "incomplete"
+    else:
+        receipt.status = "complete"
+        receipt.verified = deleted
+        receipt.places["store"] = "verified"
+
+
+def _delete_prefix_pages(store: Any, prefix: tuple[str, ...], *, page_size: int) -> int:
     deleted = 0
     while True:
         items = store.search(prefix, limit=page_size, offset=0)
         if not items:
             break
-        for item in items:
-            store.delete(item.namespace, item.key)
-            deleted += 1
+        store.batch([PutOp(item.namespace, str(item.key), None) for item in items])
+        deleted += len(items)
         if len(items) < page_size:
             break
     return deleted
 
 
-async def _adelete_prefix(store: Any, prefix: tuple[str, ...], *, page_size: int) -> int:
+async def _adelete_prefix_pages(store: Any, prefix: tuple[str, ...], *, page_size: int) -> int:
     deleted = 0
     while True:
         items = await store.asearch(prefix, limit=page_size, offset=0)
         if not items:
             break
-        for item in items:
-            await store.adelete(item.namespace, item.key)
-            deleted += 1
+        await store.abatch([PutOp(item.namespace, str(item.key), None) for item in items])
+        deleted += len(items)
         if len(items) < page_size:
             break
     return deleted
+
+
+def _count_remaining(store: Any, prefixes: list[tuple[str, ...]]) -> int:
+    leftover = 0
+    for prefix in prefixes:
+        leftover += len(store.search(prefix, limit=1) or [])
+    return leftover
+
+
+async def _acount_remaining(store: Any, prefixes: list[tuple[str, ...]]) -> int:
+    leftover = 0
+    for prefix in prefixes:
+        leftover += len(await store.asearch(prefix, limit=1) or [])
+    return leftover
 
 
 def _attach_skip_to_trace(refusal: Refusal) -> None:
@@ -495,23 +608,21 @@ async def generate_store():
 
 @contextlib.asynccontextmanager
 async def generate_postgres_store():
-    """langgraph.json store.path for Deployment: wrap AsyncPostgresStore.
-
-    DATABASE_URL is the inner store (TTL sweep stays there). RAKHO_SIDECAR is
-    the receipts SQLite until receipts move into a Postgres table.
-    """
+    """langgraph.json store.path: receipts live in Postgres next to the store."""
     from langgraph.store.postgres.aio import AsyncPostgresStore
+
+    from rakho.pg_receipts import PostgresReceiptStore
 
     db_url = os.environ.get("DATABASE_URL")
     if not db_url:
         raise RuntimeError("DATABASE_URL is required for generate_postgres_store")
-    sidecar = os.environ.get("RAKHO_SIDECAR", "rakho-gate.db")
     async with AsyncPostgresStore.from_conn_string(db_url) as inner:
         setup = getattr(inner, "setup", None)
         if callable(setup):
             await setup()
-        store = GatedStore(inner, sidecar=sidecar)
+        receipts = PostgresReceiptStore(db_url)
+        store = GatedStore(inner, sidecar=receipts)
         try:
             yield store
         finally:
-            store.sidecar.close()
+            store.close()

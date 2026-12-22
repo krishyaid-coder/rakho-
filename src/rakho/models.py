@@ -189,6 +189,7 @@ class ForgetResult:
     checkpoint_busy: int = 0
     checkpoint_log: int = 0
     checkpoint_checkpointed: int = 0
+    receipt: ForgetReceipt | None = None
 
     @property
     def deleted(self) -> int:
@@ -202,6 +203,46 @@ class ForgetResult:
             "log_frames": self.checkpoint_log,
             "checkpointed_frames": self.checkpoint_checkpointed,
         }
+
+
+RECEIPT_NOTE = (
+    "Shows what Rakho did in its live store. Not a legal proof. "
+    "Backups, checkpointer threads, LangSmith traces, and copies already recalled are out of reach."
+)
+
+
+@dataclass
+class ForgetReceipt:
+    """What Rakho did for one forget request. Small on purpose; details stay in the operator log."""
+
+    request_id: str = field(default_factory=new_id)
+    actor_id: str = ""
+    status: Literal["pending", "complete", "incomplete", "nothing_matched"] = "pending"
+    deleted: int = 0
+    verified: int = 0
+    matched: bool = False
+    places: dict[str, str] = field(default_factory=dict)
+    namespaces: list[str] = field(default_factory=list)
+    note: str = RECEIPT_NOTE
+    created_at: datetime = field(default_factory=utcnow)
+
+    def to_public_dict(self) -> dict[str, Any]:
+        return {
+            "request_id": self.request_id,
+            "actor_id": self.actor_id,
+            "status": self.status,
+            "deleted": self.deleted,
+            "verified": self.verified,
+            "matched": self.matched,
+            "places": dict(self.places),
+        }
+
+    def to_operator_dict(self) -> dict[str, Any]:
+        data = self.to_public_dict()
+        data["namespaces"] = list(self.namespaces)
+        data["note"] = self.note
+        data["created_at"] = self.created_at.isoformat()
+        return data
 
 
 @dataclass

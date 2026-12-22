@@ -49,6 +49,7 @@ def bind_tools(store: Rakho) -> dict[str, ToolFn]:
                 "refusals_deleted": result.refusals_deleted,
                 "memories_orphaned": result.memories_orphaned,
                 "checkpoint": result.checkpoint_public(),
+                "receipt": result.receipt.to_public_dict() if result.receipt else None,
             }
         )
 

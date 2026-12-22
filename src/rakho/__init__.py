@@ -11,6 +11,7 @@ from rakho.gate import AllowAllGate, DefaultPolicyGate, PolicyGate
 from rakho.models import (
     AuditReport,
     Decision,
+    ForgetReceipt,
     ForgetResult,
     GraphReport,
     KeepResult,
@@ -27,6 +28,7 @@ __all__ = [
     "Decision",
     "DefaultPolicyGate",
     "Embedder",
+    "ForgetReceipt",
     "ForgetResult",
     "GraphReport",
     "HashingEmbedder",

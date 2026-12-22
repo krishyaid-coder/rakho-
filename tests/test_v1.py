@@ -45,6 +45,9 @@ def test_krishy_story(db: Rakho):
     forgotten = db.forget(actor_id="krishy")
     assert forgotten.memories_deleted >= 1
     assert forgotten.refusals_deleted == 0
+    assert forgotten.receipt is not None
+    assert forgotten.receipt.status in {"complete", "incomplete"}
+    assert forgotten.receipt.matched is True
 
     empty = db.audit(actor_id="krishy")
     assert empty.memories == []

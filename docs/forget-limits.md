@@ -20,6 +20,8 @@ Refusals and an append-only forget event stay, so `dekho` can prove the delete. 
 
 GDPR-style erasure: `forget` is one step. Pair it with backup retention and context/log hygiene. Those copies are **documented, not tested**.
 
+`bhoolo` / `forget_user` return a **receipt** (request id + counts). It shows what Rakho did in the live store. It is not a legal proof. Checkpointer threads, LangSmith traces, and backups are listed as out of scope. If nothing matched (for example LangMem notes under `("memories", user_id)` were missed in an older build), the receipt says `nothing_matched`.
+
 ## The gate is not a trust certificate
 
 Accepted is not trusted. The default gate has false positives and misses. Do not treat a stored note as verified.

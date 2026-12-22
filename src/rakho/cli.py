@@ -154,12 +154,16 @@ def _dispatch(db: Rakho, args: argparse.Namespace) -> int:
             "refusals_deleted": result.refusals_deleted,
             "memories_orphaned": result.memories_orphaned,
             "checkpoint": result.checkpoint_public(),
+            "receipt": result.receipt.to_public_dict() if result.receipt else None,
         }
         if args.json:
             print(json.dumps(payload))
         else:
             ck = "completed" if result.checkpoint_completed else "requested"
-            print(f"forgot {result.deleted} rows  checkpoint {ck}")
+            extra = ""
+            if result.receipt:
+                extra = f"  receipt {result.receipt.request_id[:8]} {result.receipt.status}"
+            print(f"forgot {result.deleted} rows  checkpoint {ck}{extra}")
         return 0
 
     if action == "audit":
