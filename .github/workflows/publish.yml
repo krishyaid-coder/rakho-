@@ -20,3 +20,7 @@ jobs:
         run: python -m pip install -U build && python -m build
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          skip-existing: true
+        with:
+          skip-existing: true
