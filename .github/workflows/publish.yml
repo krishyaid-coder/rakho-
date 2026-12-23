@@ -1,10 +1,8 @@
 name: Publish
-
 on:
   release:
     types: [published]
   workflow_dispatch:
-
 jobs:
   pypi:
     runs-on: ubuntu-latest
@@ -22,5 +20,4 @@ jobs:
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           skip-existing: true
-        with:
-          skip-existing: true
+          attestations: false
