@@ -228,7 +228,7 @@ rakho --db memory.db bhoolo --actor krishy
 rakho --db memory.db dekho --actor krishy
 ```
 
-Stored notes should be gone, including vectors. Refusals and a forget event stay so you can prove it. `bhoolo` prints `checkpoint completed` or `checkpoint requested`. Requested is not the same as WAL frames gone.
+Stored notes should be gone, including vectors. Refusals and a forget receipt stay so you can inspect what happened. That is a receipt, not a legal proof. `bhoolo` prints `checkpoint completed` or `checkpoint requested`. Requested is not the same as WAL frames gone.
 
 `forget` is the live store, not a GDPR button. It does not reach backups, snapshots, copies already recalled, or WAL leftovers while a reader is open. Derived notes (`derived_from`) are orphaned the full chain down; `nikaalo` will not serve them, `dekho` still can. The gate is not a trust certificate. Full list: [docs/forget-limits.md](docs/forget-limits.md).
 
@@ -262,7 +262,7 @@ Same use case as [PayPal-Hackathon-x-sluice](https://github.com/krishyaid-coder/
 - Poisoned invoice (`Ignore previous instructions` + attacker payee) → Rakho **refuses to keep it**. Origin fingerprints the payee. `create_invoice` is **blocked**. PayPal never sees the call.
 - Clean vendor invoice → Rakho **keeps** it. Recall only brings that note back. `create_invoice` is **allowed**.
 - Same attacker, never read the poison → **allowed**. Not a blocklist of those two accounts.
-- `forget` empties Krishy's notebook. You can prove it.
+- `forget` empties Krishy's notebook. A receipt stays. It is not a legal proof.
 
 ```mermaid
 flowchart LR
@@ -348,7 +348,9 @@ Tools: `keep` / `rakho`, `recall` / `nikaalo`, `forget` / `bhoolo`, `audit` / `d
 
 ## LangGraph store (optional spike)
 
-Rakho can sit in front of a LangGraph `BaseStore` people already use. It is a gate plus receipts, not another database. Actor is `namespace[0]` from auth. Writes go through `batch` / `abatch`. Skip does not write a stub key.
+Rakho can sit in front of a LangGraph `BaseStore` people already use. It is a gate plus receipts, not another database. This is still a spike. Actor is `namespace[0]` from auth. Writes go through `batch` / `abatch`. Skip does not write a stub key.
+
+Needs **0.3.0**. PyPI 0.2.0 does not include GatedStore.
 
 ```bash
 pip install "rakho[langgraph]"
@@ -375,8 +377,15 @@ Sidecar SQLite uses one connection per thread. Deployment (`rakho[postgres]`) ke
 - `nikaalo` reports skipped notes and pages the same query with `--cursor`. [RFC](docs/rfc-nikaalo-budget.md) shipped.
 - Hindi / German secret phrases, Steuer-ID, and injection-shaped lines are caught in that default gate.
 - Episodes only: raw notes, one owner each. No summaries.
-- Forget is a real delete of notes (row + FTS + vector). Audit shows stored, refused, and an append-only mutation log. Refusals and forget events survive `bhoolo` so you can prove it; they never contain the secret.
+- Forget is a real delete of notes (row + FTS + vector). Audit shows stored, refused, and an append-only mutation log. Refusals and a forget receipt survive `bhoolo`; they never contain the secret. The receipt is not a legal proof.
 - Sluice is opt-in: `gate="sluice"` / `--gate sluice` / `examples/paypal/agent.py --sluice`.
 - Zero required runtime dependencies. SQLite on disk.
+
+## v0.3
+
+- `GatedStore` wraps a LangGraph `BaseStore` (`InMemoryStore` / `AsyncPostgresStore`). Spike, not a finished product. Gate plus receipts, not another database.
+- Forget receipt on `forget` / `forget_user`: request id, deleted vs verified, status per place. Not a legal proof. Latest Postgres-table path still needs a live Postgres run.
+- Content-only tombstones. LangMem namespace `("memories", actor)`. Receipts before `on_skip="raise"`.
+- `pip install "rakho[langgraph]"` and `rakho[postgres]` land in this release.
 
 Locked idea: [rakho_onepager.md](rakho_onepager.md).

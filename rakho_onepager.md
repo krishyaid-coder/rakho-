@@ -1,6 +1,6 @@
 # Rakho
 
-**Tagline:** Agent memory that inspects before it keeps, and can prove what it forgot.
+**Tagline:** Agent memory that inspects before it keeps, and keeps a receipt of what it forgot.
 
 *rakho (रखो) = "keep it."*
 
@@ -96,7 +96,7 @@ v1 storage: SQLite + FTS5. Vectors as blobs; cosine in process. Swap the engine 
 
 1. Krishy: "my order is late. password is hunter2" → keep the order, refuse the password.
 2. Recall "order" for Krishy → late order, no password.
-3. Priya has her own note. Forget Krishy → his notes are gone (row + FTS + vector). Refusals and a forget event stay, so `dekho` can prove it. Priya untouched. `bhoolo` reports WAL checkpoint requested vs completed.
+3. Priya has her own note. Forget Krishy → his notes are gone (row + FTS + vector). Refusals and a forget receipt stay, so `dekho` can show what happened. That is a receipt, not a legal proof. Priya untouched. `bhoolo` reports WAL checkpoint requested vs completed.
 4. `recall` for Krishy is empty. `dekho` shows the skip + the forget event, not the secret.
 5. `nikaalo` says when notes were skipped and pages the same query. See [docs/rfc-nikaalo-budget.md](docs/rfc-nikaalo-budget.md).
 

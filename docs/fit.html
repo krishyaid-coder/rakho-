@@ -511,7 +511,7 @@
       { re: /\bsecret|\bapi[_-]?key|sk-|password|taint|pii\b/i, side: "sluice", w: 1, label: "secrets or PII on the wire",
         help: "Talking about secrets is not a tool hop. Sluice only matters if that value can leave through another call." },
       { re: /mem0|zep\b|lettra|memgpt|vector store|chroma|pinecone|weaviate|agent memory|long[- ]term memory/i, side: "rakho", w: 3, label: "memory layer",
-        help: "You already care about recall. Rakho's job is inspect-before-keep, actor isolation, and forget that deletes vectors, which most memory stores do not prove." },
+        help: "You already care about recall. Rakho's job is inspect-before-keep, actor isolation, and forget that deletes vectors and leaves a receipt, which most memory stores do not." },
       { re: /remember (the )?user|across (chats|sessions)|conversation history|per[- ]customer|per[- ]user memory|\bremember what\b|should remember/i, side: "rakho", w: 3, label: "cross-session memory",
         help: "Sluice's taint store dies with the session. A diary that must survive until next week is Rakho." },
       { re: /gdpr|ccpa|right to be forgotten|forget me|delete account|erase (my )?data/i, side: "rakho", w: 3, label: "forget / delete",
@@ -534,7 +534,7 @@
             ? `You mentioned "${clip(q)}". If that store is a public corpus, Rakho does not replace it. If it is people-notes, ask whether it inspects before write, isolates actors, and deletes embeddings on forget. If any of those is missing, Rakho is a library beside it, not a rip-and-replace by default.`
             : `You mentioned "${clip(q)}". Rakho is not a hosted vector DB. It is SQLite plus a keep-gate plus actor_id. Keep the existing index for documents if you want. Use Rakho for the agent's diary of people, refusals, and forget receipts.` },
       { re: /gdpr|privacy|forget|delet|retention|compliance/i, fn: (q, ctx) =>
-          `On "${clip(q)}": Rakho can prove a person's notes and vectors are gone (inspect after forget: dekho after bhoolo). Sluice keeps an audit of allow/block and session fingerprints in a different SQLite. A customer "forget me" has to name both stores if you run both. If you only have a search index today, that is the gap Rakho is for.` },
+          `On "${clip(q)}": After forget, dekho can show that person's notes and vectors are gone from Rakho's live store. That is a receipt, not a legal proof. Sluice keeps an audit of allow/block and session fingerprints in a different SQLite. A customer "forget me" has to name both stores if you run both. If you only have a search index today, that is the gap Rakho is for.` },
       { re: /latency|slow|performance|hot path|payment path/i, fn: () =>
           `On latency: Sluice is a local process on the wire (detectors, not an LLM judge). Rakho is in-process SQLite plus hashing or Jina. Neither is a round trip to a hosted policy API. If the payment path cannot take another local scan, Sluice still belongs only on that hop, not on every chat token.` },
       { re: /mcp|not (on )?mcp|we don't use mcp|no mcp/i, fn: (q, ctx) =>

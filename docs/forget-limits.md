@@ -10,7 +10,7 @@ Derived notes (`metadata.derived_from` or `source_ids`) are marked `orphaned` th
 
 After the delete (and the forget event in the mutation log), Rakho runs `PRAGMA wal_checkpoint(TRUNCATE)` and reports **requested** vs **completed** on `ForgetResult` / `bhoolo --json`. Requesting is not the same as finishing.
 
-Refusals and an append-only forget event stay, so `dekho` can prove the delete. They never contain the secret.
+Refusals and an append-only forget receipt stay, so `dekho` can show the delete happened in this store. That is a receipt, not a legal proof. They never contain the secret.
 
 ## What it does not cover
 

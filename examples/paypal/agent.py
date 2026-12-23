@@ -12,7 +12,7 @@ Story:
   3. create_invoice(attacker) is blocked. PayPal never sees the call.
   4. Read a clean invoice. Rakho keeps it.
   5. Recall only returns the vendor. create_invoice(vendor) goes through.
-  6. Forget Krishy. The notebook is empty, and you can prove it.
+  6. Forget Krishy. The notebook is empty, and a receipt stays. It is not a legal proof.
 
 Sluice is optional. Default gate already catches the injection. --sluice
 swaps in Sluice as the inspector (pip install sluice-taint).
